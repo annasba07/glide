@@ -1,6 +1,14 @@
 name: Verify Glide
 on:
   workflow_dispatch:
+    inputs:
+      targets:
+        description: Platforms to verify
+        type: choice
+        default: Linux, Windows x64 and Apple Silicon
+        options:
+          - Linux, Windows x64 and Apple Silicon
+          - Windows ARM64 and Intel Mac
 
 permissions:
   contents: read
@@ -10,7 +18,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: >-
+          ${{ fromJSON(inputs.targets == 'Windows ARM64 and Intel Mac'
+            && '["windows-11-arm","macos-15-intel"]'
+            || '["ubuntu-latest","windows-latest","macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -20,9 +31,11 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27.x"
+          architecture: ${{ (matrix.os == 'windows-11-arm' || matrix.os == 'macos-latest') && 'arm64' || 'x64' }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
+      - run: go version
       - run: go mod download
       - run: go mod verify
       - run: go vet -tags purego,production ./...
