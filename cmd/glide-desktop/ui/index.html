@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wails:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Glide</title>
+  <link rel="icon" href="wing.svg">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="wing.svg" alt="">Glide</div>
+    <span class="spacer"></span>
+    <button id="provider" class="model" title="Model settings"><i data-icon="cpu"></i><span id="modelName">On device</span></button>
+    <button id="settings" class="icon" aria-label="Settings" title="Settings"><i data-icon="settings"></i></button>
+    <nav id="winButtons" hidden>
+      <button aria-label="Minimize" id="min"><i data-icon="min"></i></button>
+      <button aria-label="Maximize or restore" id="max"><i data-icon="max"></i></button>
+      <button aria-label="Close Glide" id="close"><i data-icon="close"></i></button>
+    </nav>
+  </header>
+  <main>
+    <section id="stage" aria-label="Selected window">
+      <div class="stagebar">
+        <button id="target" class="glass"><i data-icon="monitor"></i><span id="windowName">Practice window</span><i data-icon="down"></i></button>
+        <span class="spacer"></span>
+        <button id="refresh" class="glass icon" aria-label="Reset practice list" title="Reset practice list"><i data-icon="reset"></i></button>
+        <button id="zoom" class="glass icon" aria-label="Enlarge preview" title="Enlarge preview"><i data-icon="expand"></i></button>
+      </div>
+      <div id="canvas">
+        <div id="frame" hidden>
+          <img id="screen" alt="Selected window preview" draggable="false">
+          <div class="marker" id="marker" hidden></div><div class="marker end" id="markerEnd" hidden></div>
+        </div>
+        <p id="loading" role="status">Preparing practice window…</p>
+      </div>
+      <div class="stagefoot"><div class="glass" id="scope"><i data-icon="shield"></i><span>Practice only · No desktop access</span></div></div>
+    </section>
+    <section id="panel" aria-label="Task controls">
+      <div class="intro">
+        <div class="title"><h1 id="heading">New task</h1><button class="subtle" id="clear" hidden><i data-icon="plus"></i>New task</button></div>
+        <p id="hint">Try Glide on the packing list, or choose a window from your desktop.</p>
+      </div>
+      <div id="composer">
+        <textarea id="task" rows="3" maxlength="2000" spellcheck="false" placeholder="What would you like me to do?" aria-label="Task"></textarea>
+        <div id="recording" hidden><i data-icon="wave"></i><b>Listening</b><span id="seconds">0:00</span><button id="discard" class="subtle">Discard</button></div>
+        <div class="tools">
+          <button id="mic" class="icon" title="Record a voice request" aria-label="Record a voice request"><i data-icon="mic"></i></button>
+          <button id="mode" aria-label="Control mode" title="Control mode"><span>Practice</span><i data-icon="down"></i></button>
+          <span class="spacer"></span>
+          <button class="primary" id="run" disabled>Run <i data-icon="up"></i></button>
+          <button class="danger" id="stop" hidden><i data-icon="stop"></i>Stop</button>
+        </div>
+      </div>
+      <div id="message" role="status" hidden></div>
+      <div id="suggestions">
+        <h2>Try a request</h2>
+        <div id="examples"></div>
+      </div>
+      <div id="activity" hidden>
+        <div class="title"><h2>Activity</h2><span id="timing"></span></div>
+        <ol id="steps"></ol>
+        <div id="summary" role="status" hidden></div>
+        <div id="approval" role="region" aria-label="Action approval" aria-live="assertive" hidden>
+          <strong>Review this action</strong>
+          <p id="command" dir="ltr"></p>
+          <div class="buttons"><button class="secondary" id="decline">Decline</button><button class="primary" id="approve">Allow once</button></div>
+        </div>
+        <details id="stats" hidden><summary>Run details</summary><dl></dl></details>
+      </div>
+      <div id="keys"><span id="shortcut" hidden><kbd id="combo"></kbd> Open Glide</span><span><kbd>Esc</kbd> Stop</span></div>
+    </section>
+  </main>
+
+  <dialog id="chooser">
+    <div class="dialogTitle"><h3>Choose a window</h3><button class="icon dismiss" aria-label="Close"><i data-icon="close"></i></button></div>
+    <p>Glide captures only the window you pick. Keep private information out of view.</p>
+    <button class="choice" id="practice"><i data-icon="layers"></i><span><b>Practice window</b><small>Try a task without accessing your desktop.</small></span></button>
+    <div class="title"><h2>Desktop windows</h2><button class="subtle" id="listAgain"><i data-icon="reset"></i>Refresh</button></div>
+    <input id="filter" type="search" placeholder="Find a window" aria-label="Find a window" autocomplete="off">
+    <div id="windows"></div>
+  </dialog>
+
+  <dialog id="modes">
+    <div class="dialogTitle"><h3>Control mode</h3><button class="icon dismiss" aria-label="Close"><i data-icon="close"></i></button></div>
+    <div id="modeChoices"></div>
+  </dialog>
+
+  <dialog id="preferences">
+    <div class="dialogTitle"><h3>Settings</h3><button class="icon dismiss" aria-label="Close"><i data-icon="close"></i></button></div>
+    <div class="tabs"><button class="selected" id="modelTab">Vision</button><button id="voiceTab">Voice</button></div>
+    <section id="visionPrefs">
+      <label>Provider<select id="kind">
+        <option value="ollama">Ollama · Local</option>
+        <option value="compatible">OpenAI-compatible server</option>
+        <option value="openai">OpenAI</option>
+        <option value="anthropic">Anthropic</option>
+        <option value="gemini">Google Gemini</option>
+        <option value="openrouter">OpenRouter</option>
+      </select></label>
+      <label id="baseGroup">API base URL<input id="base" type="url" autocomplete="off" maxlength="512"></label>
+      <label>Vision model
+        <span class="inline">
+          <input id="model" maxlength="160" type="text" list="modelOptions" placeholder="Enter a model ID" autocomplete="off" spellcheck="false">
+          <button class="secondary" id="discover">Find models</button>
+        </span>
+      </label>
+      <datalist id="modelOptions"></datalist>
+      <div id="found" hidden></div>
+      <label id="keyGroup" hidden>API key · This session only<input type="password" id="key" autocomplete="off" maxlength="4096"></label>
+      <label class="check"><input type="checkbox" id="useModel">Use this model in practice</label>
+      <p id="visionNote">The built-in practice planner works offline. Real requests need an image-capable model or a local command.</p>
+      <div class="inline">
+        <label>Image size<select id="edge"><option value="896">896 px</option><option value="1280">1280 px</option><option value="1600">1600 px</option><option value="1920">1920 px</option></select></label>
+        <label>Step limit<select id="limit"><option>5</option><option>10</option><option>15</option><option>20</option><option>30</option></select></label>
+      </div>
+    </section>
+    <section id="voicePrefs" hidden>
+      <label>Speech to text<select id="speech"><option value="system">On-device system speech</option><option value="local">Local Whisper server</option><option value="openai">OpenAI transcription</option></select></label>
+      <label id="speechBaseGroup">Whisper API base URL<input type="url" id="speechBase" maxlength="512" autocomplete="off"></label>
+      <label id="speechKeyGroup" hidden>OpenAI key · This session only<input type="password" id="speechKey" autocomplete="off" maxlength="4096"></label>
+      <p id="voiceNote"></p>
+      <label class="check"><input type="checkbox" id="readAloud">Read answers with an on-device voice</label>
+      <p>Tap the microphone to start and again to finish. You can edit up to 20 seconds of dictation before running. <span id="voiceShortcut"></span></p>
+    </section>
+    <p id="prefsError" class="error" role="alert" hidden></p>
+    <div class="buttons"><button class="secondary dismiss">Cancel</button><button class="primary" id="save">Save settings</button></div>
+  </dialog>
+
+  <dialog id="consent">
+    <div class="dialogTitle"><h3 id="consentTitle">Review this run</h3><button class="icon dismiss" aria-label="Close"><i data-icon="close"></i></button></div>
+    <p id="recipient"></p><p id="controlNotice"></p>
+    <div class="buttons"><button class="secondary dismiss">Cancel</button><button class="primary" id="allow">Continue</button></div>
+  </dialog>
+  <dialog id="lightbox">
+    <button class="glass icon dismiss" aria-label="Close preview"><i data-icon="close"></i></button>
+    <div id="largeFrame"></div>
+  </dialog>
+</body>
+</html>

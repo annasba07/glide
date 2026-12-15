@@ -1,0 +1,191 @@
+//go:build darwin
+
+package native
+
+import (
+	"context"
+	"errors"
+	"image"
+	"strings"
+	"sync"
+	"unsafe"
+
+	"github.com/ebitengine/purego"
+	"github.com/ebitengine/purego/objc"
+	"glide/internal/agent"
+)
+
+var (
+	trusted                                                 func() bool
+	createApp                                               func(int32) objc.ID
+	axCopy                                                  func(objc.ID, objc.ID, *objc.ID) int32
+	axCopyMany                                              func(objc.ID, objc.ID, uint32, *objc.ID) int32
+	axValue                                                 func(objc.ID, uint32, unsafe.Pointer) bool
+	axType, axNodeType, cfTextType, cfArrayType, cfBoolType func() uintptr
+	cfType                                                  func(objc.ID) uintptr
+)
+
+var loadAX = sync.OnceValue(func() error {
+	if err := loadApple(); err != nil {
+		return err
+	}
+	lib, err := purego.Dlopen("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices", purego.RTLD_NOW|purego.RTLD_GLOBAL)
+	if err != nil {
+		return err
+	}
+	return link(lib, map[string]any{
+		"AXIsProcessTrusted": &trusted, "AXUIElementCreateApplication": &createApp,
+		"AXUIElementCopyAttributeValue": &axCopy, "AXUIElementCopyMultipleAttributeValues": &axCopyMany,
+		"AXValueGetValue": &axValue, "AXValueGetTypeID": &axType, "AXUIElementGetTypeID": &axNodeType,
+		"CFGetTypeID": &cfType, "CFStringGetTypeID": &cfTextType, "CFArrayGetTypeID": &cfArrayType, "CFBooleanGetTypeID": &cfBoolType,
+	})
+})
+
+func axString(s string) objc.ID { return class("NSString").Send(sel("stringWithUTF8String:"), s) }
+func axList(keys ...string) objc.ID {
+	values := class("NSMutableArray").Send(sel("array"))
+	for _, k := range keys {
+		values.Send(sel("addObject:"), axString(k))
+	}
+	return values
+}
+func valueAt(values objc.ID, i int, want uintptr) objc.ID {
+	if values == 0 || int(values.Send(sel("count"))) <= i {
+		return 0
+	}
+	v := values.Send(sel("objectAtIndex:"), i)
+	if v == 0 || cfType(v) != want {
+		return 0
+	}
+	return v
+}
+
+func axBounds(values objc.ID, at int) image.Rectangle {
+	pos, size := valueAt(values, at, axType()), valueAt(values, at+1, axType())
+	var pt, wh cgPoint
+	if pos == 0 || size == 0 || !axValue(pos, 1, unsafe.Pointer(&pt)) || !axValue(size, 2, unsafe.Pointer(&wh)) || wh.X <= 0 || wh.Y <= 0 {
+		return image.Rectangle{}
+	}
+	return (cgRect{pt.X, pt.Y, wh.X, wh.Y}).rect()
+}
+
+var errAccessibility = errors.New("could not uniquely read controls in this window. Use a visual request instead")
+
+func (w *Window) findLabel(ctx context.Context, area image.Rectangle, label string) (image.Rectangle, error) {
+	if err := loadAX(); err != nil {
+		return image.Rectangle{}, err
+	}
+	defer pool()()
+	if !trusted() {
+		return image.Rectangle{}, errors.New("looking up a control by name requires Accessibility. You can also use a visual request")
+	}
+	if b, err := w.bounds(); err != nil || b != area {
+		return image.Rectangle{}, agent.ErrStale
+	}
+	app := createApp(int32(w.pid))
+	if app == 0 {
+		return image.Rectangle{}, errMissing
+	}
+	defer cfRelease(app)
+	var list objc.ID
+	if axCopy(app, axString("AXWindows"), &list) != 0 || list == 0 {
+		return image.Rectangle{}, errMissing
+	}
+	defer cfRelease(list)
+	if cfType(list) != cfArrayType() {
+		return image.Rectangle{}, errMissing
+	}
+	// Public Accessibility API identifies windows by their app and frame.
+	// Avoid a private window-ID API and decline overlapping candidates.
+	var root objc.ID
+	geometry := axList("AXPosition", "AXSize")
+	count := int(list.Send(sel("count")))
+	if count > 80 {
+		return image.Rectangle{}, errAccessibility
+	}
+	for i := range count {
+		if err := ctx.Err(); err != nil {
+			return image.Rectangle{}, err
+		}
+		window := valueAt(list, i, axNodeType())
+		var attrs objc.ID
+		if window == 0 || axCopyMany(window, geometry, 0, &attrs) != 0 || attrs == 0 {
+			return image.Rectangle{}, errAccessibility
+		}
+		r := axBounds(attrs, 0)
+		cfRelease(attrs)
+		if r == area {
+			if root != 0 {
+				return image.Rectangle{}, agent.ErrLabelAmbiguous
+			}
+			root = window
+		}
+	}
+	if root == 0 {
+		return image.Rectangle{}, errAccessibility
+	}
+	// Request metadata in one call per node. Never request AXValue (which
+	// may contain user input) or invoke an accessibility action.
+	keys := axList("AXTitle", "AXDescription", "AXPosition", "AXSize", "AXEnabled", "AXSubrole", "AXVisibleChildren", "AXChildren")
+	budget := 512
+	var found image.Rectangle
+	var scan func(objc.ID, int) error
+	scan = func(node objc.ID, depth int) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if depth > 24 || budget == 0 {
+			return errAccessibility
+		}
+		budget--
+		var info objc.ID
+		if axCopyMany(node, keys, 0, &info) != 0 || info == 0 {
+			return errAccessibility
+		}
+		defer cfRelease(info)
+		if nsString(valueAt(info, 5, cfTextType())) == "AXSecureTextField" {
+			return nil
+		}
+		if depth > 0 && (strings.EqualFold(label, nsString(valueAt(info, 0, cfTextType()))) || strings.EqualFold(label, nsString(valueAt(info, 1, cfTextType())))) {
+			r := axBounds(info, 2)
+			enabled := valueAt(info, 4, cfBoolType())
+			if !r.Empty() && r.In(area) && (enabled == 0 || objc.Send[bool](enabled, sel("boolValue"))) {
+				if !found.Empty() && found != r {
+					return agent.ErrLabelAmbiguous
+				}
+				found = r
+			}
+		}
+		children := valueAt(info, 6, cfArrayType())
+		if children == 0 {
+			children = valueAt(info, 7, cfArrayType())
+		}
+		if children == 0 {
+			return nil
+		}
+		n := int(children.Send(sel("count")))
+		if n > budget {
+			return errAccessibility
+		}
+		for i := range n {
+			child := valueAt(children, i, axNodeType())
+			if child == 0 {
+				return errAccessibility
+			}
+			if err := scan(child, depth+1); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := scan(root, 0); err != nil {
+		return image.Rectangle{}, err
+	}
+	if b, err := w.bounds(); err != nil || b != area {
+		return image.Rectangle{}, agent.ErrStale
+	}
+	if found.Empty() {
+		return image.Rectangle{}, agent.ErrLabelMissing
+	}
+	return found, nil
+}

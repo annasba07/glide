@@ -1,0 +1,43 @@
+{
+  "glide": {
+    "arch": "amd64",
+    "encoded_size": 67760,
+    "height": 720,
+    "median_ns": {
+      "eight_changing": 8021867,
+      "jpeg_base64": 1017808,
+      "one_new_seven_same": 1652876,
+      "parse_click": 47,
+      "scroll_intent": 32,
+      "two_local_steps": 346,
+      "unchanged": 86917
+    },
+    "os": "linux",
+    "quality": 76,
+    "trials": 9,
+    "version": "go1.27.5",
+    "width": 1200
+  },
+  "freefall": {
+    "revision": "d6441f0ec08c0d4b77a02e72ca30c2a4633e9010",
+    "python": "3.13.15",
+    "pillow": "13.0.0",
+    "encoded_size": 67672,
+    "median_ns": {
+      "scroll_intent": 1471,
+      "parse_click": 2546,
+      "unchanged": 822686,
+      "jpeg_base64": 818017,
+      "one_new_seven_same": 7486044,
+      "eight_changing": 13727678
+    }
+  },
+  "freefall_time_divided_by_glide_time": {
+    "scroll_intent": 45.97,
+    "parse_click": 54.17,
+    "unchanged": 9.47,
+    "jpeg_base64": 0.8,
+    "one_new_seven_same": 4.53,
+    "eight_changing": 1.71
+  }
+}

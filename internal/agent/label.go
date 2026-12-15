@@ -1,0 +1,41 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"image"
+)
+
+// LabelFinder is an optional capability for direct user requests. It never
+// gives a model access to accessibility data, element values or another app.
+type LabelFinder interface {
+	FindLabel(context.Context, *Frame, string) (image.Rectangle, error)
+}
+
+var (
+	ErrLabelMissing   = errors.New("no visible control with that exact label. Check the label or try a visual request such as “Find the save button”")
+	ErrLabelAmbiguous = errors.New("more than one control has this label. Use a more specific visual request")
+)
+
+func clickLabel(ctx context.Context, target Target, frame *Frame, label string) (Action, error) {
+	finder, ok := target.(LabelFinder)
+	if !ok {
+		return Action{}, ErrLabelMissing
+	}
+	rect, err := finder.FindLabel(ctx, frame, label)
+	if err != nil {
+		return Action{}, err
+	}
+	screen := frame.Screen
+	if rect.Empty() || !rect.In(screen) || screen.Dx() < 2 || screen.Dy() < 2 {
+		return Action{}, ErrLabelMissing
+	}
+	centre := rect.Min.Add(rect.Size().Div(2))
+	p := centre.Sub(screen.Min)
+	x := (p.X*Scale + (screen.Dx()-1)/2) / (screen.Dx() - 1)
+	y := (p.Y*Scale + (screen.Dy()-1)/2) / (screen.Dy() - 1)
+	if !Point(screen, x, y).In(rect) {
+		return Action{}, ErrLabelMissing
+	}
+	return Action{Op: "click", X: x, Y: y}, nil
+}

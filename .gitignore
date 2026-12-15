@@ -1,0 +1,13 @@
+.tools/
+.playwright-mcp/
+.playwright-cli/
+output/
+dist/
+*.test
+*.out
+*.prof
+.env
+.DS_Store
+*.exe
+*.syso
+*.local

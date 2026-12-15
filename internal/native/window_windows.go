@@ -1,0 +1,247 @@
+//go:build windows
+
+package native
+
+import (
+	"context"
+	"errors"
+	"image"
+	"os"
+	"runtime"
+	"strings"
+	"time"
+	"unsafe"
+
+	"glide/internal/agent"
+	"golang.org/x/sys/windows"
+)
+
+var (
+	user32       = windows.NewLazySystemDLL("user32.dll")
+	gdi          = windows.NewLazySystemDLL("gdi32.dll")
+	getTitle     = user32.NewProc("GetWindowTextW")
+	getRect      = user32.NewProc("GetWindowRect")
+	isMinimized  = user32.NewProc("IsIconic")
+	isHung       = user32.NewProc("IsHungAppWindow")
+	threadDPI    = user32.NewProc("SetThreadDpiAwarenessContext")
+	printWindow  = user32.NewProc("PrintWindow")
+	createDC     = gdi.NewProc("CreateCompatibleDC")
+	deleteDC     = gdi.NewProc("DeleteDC")
+	createDIB    = gdi.NewProc("CreateDIBSection")
+	selectObject = gdi.NewProc("SelectObject")
+	deleteObject = gdi.NewProc("DeleteObject")
+	getAffinity  = user32.NewProc("GetWindowDisplayAffinity")
+	errBlank     = errors.New("window returned a blank or protected image")
+	gdiFlush     = gdi.NewProc("GdiFlush")
+)
+
+func physicalPixels() func() {
+	runtime.LockOSThread()
+	old, _, _ := threadDPI.Call(^uintptr(3)) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+	return func() {
+		if old != 0 {
+			threadDPI.Call(old)
+		}
+		runtime.UnlockOSThread()
+	}
+}
+
+func visible(h windows.HWND) bool {
+	if !windows.IsWindowVisible(h) {
+		return false
+	}
+	if mini, _, _ := isMinimized.Call(uintptr(h)); mini != 0 {
+		return false
+	}
+	var cloaked uint32
+	_ = windows.DwmGetWindowAttribute(h, 14, unsafe.Pointer(&cloaked), 4)
+	return cloaked == 0
+}
+
+var enumCallback = windows.NewCallback(func(h windows.HWND, out *[]Window) uintptr {
+	var pid uint32
+	if _, err := windows.GetWindowThreadProcessId(h, &pid); err != nil || pid == 0 || pid == uint32(os.Getpid()) || !visible(h) {
+		return 1
+	}
+	var title [512]uint16
+	n, _, _ := getTitle.Call(uintptr(h), uintptr(unsafe.Pointer(&title[0])), uintptr(len(title)))
+	if n == 0 {
+		return 1
+	}
+	str := strings.TrimSpace(windows.UTF16ToString(title[:]))
+	var class [128]uint16
+	_, _ = windows.GetClassName(h, &class[0], int32(len(class)))
+	switch windows.UTF16ToString(class[:]) {
+	case "Progman", "WorkerW", "Shell_TrayWnd":
+		return 1
+	}
+	if str != "" {
+		*out = append(*out, makeWindow(uintptr(h), pid, str))
+	}
+	return 1
+})
+
+func Windows(ctx context.Context) ([]Window, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	list := []Window{}
+	if err := windows.EnumWindows(enumCallback, unsafe.Pointer(&list)); err != nil {
+		return nil, err
+	}
+	return list, ctx.Err()
+}
+
+type winRect struct{ Left, Top, Right, Bottom int32 }
+
+func (w *Window) bounds() (image.Rectangle, error) {
+	h := windows.HWND(w.handle)
+	var pid uint32
+	_, err := windows.GetWindowThreadProcessId(h, &pid)
+	if !w.valid() || err != nil || pid != w.pid || !visible(h) {
+		return image.Rectangle{}, errMissing
+	}
+	var r winRect
+	ok, _, _ := getRect.Call(w.handle, uintptr(unsafe.Pointer(&r)))
+	area := image.Rect(int(r.Left), int(r.Top), int(r.Right), int(r.Bottom))
+	if ok == 0 || area.Empty() || area.Dx()*area.Dy() > 33_554_432 {
+		return image.Rectangle{}, errMissing
+	}
+	return area, nil
+}
+
+// A top-down DIB keeps row zero at the top for both JPEG and input mapping.
+type bitmapInfo struct {
+	Size                                                  uint32
+	Width, Height                                         int32
+	Planes, Bits                                          uint16
+	Compression, ImageSize, XPels, YPels, Used, Important uint32
+	Colors                                                uint32
+}
+type surface struct {
+	dc, bitmap, old uintptr
+	bits            unsafe.Pointer
+}
+
+func newSurface(w, h int) (*surface, error) {
+	s := &surface{}
+	s.dc, _, _ = createDC.Call(0)
+	if s.dc == 0 {
+		return nil, errors.New("cannot allocate capture context")
+	}
+	info := bitmapInfo{Size: 40, Width: int32(w), Height: -int32(h), Planes: 1, Bits: 32}
+	s.bitmap, _, _ = createDIB.Call(s.dc, uintptr(unsafe.Pointer(&info)), 0, uintptr(unsafe.Pointer(&s.bits)), 0, 0)
+	if s.bitmap != 0 {
+		s.old, _, _ = selectObject.Call(s.dc, s.bitmap)
+	}
+	if s.bitmap == 0 || s.bits == nil || s.old == 0 || s.old == ^uintptr(0) {
+		s.close()
+		return nil, errors.New("cannot allocate capture bitmap")
+	}
+	return s, nil
+}
+func (s *surface) close() {
+	if s.old != 0 && s.old != ^uintptr(0) {
+		selectObject.Call(s.dc, s.old)
+	}
+	if s.bitmap != 0 {
+		deleteObject.Call(s.bitmap)
+	}
+	deleteDC.Call(s.dc)
+}
+
+// PrintWindow can block in another app's window procedure. Keep at most one
+// worker outstanding even if that app stops responding. Cancellation still
+// returns immediately to the agent and never posts input from the worker.
+var printing = make(chan struct{}, 1)
+
+func (w *Window) Capture(ctx context.Context, edge int) (*agent.Frame, error) {
+	if !w.valid() || edge < 1 || edge > 2048 {
+		return nil, errMissing
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
+	defer cancel()
+	select {
+	case printing <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	type result struct {
+		f   *agent.Frame
+		err error
+	}
+	ch := make(chan result, 1)
+	go func() {
+		f, err := w.render(ctx, edge)
+		// A newly shown window can return a blank first DWM frame.
+		// Retry once using the same capture path, never another source.
+		if errors.Is(err, errBlank) && delay(ctx, 16) == nil {
+			f, err = w.render(ctx, edge)
+		}
+		<-printing
+		ch <- result{f, err}
+	}()
+	select {
+	case r := <-ch:
+		return r.f, r.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (w *Window) render(ctx context.Context, edge int) (*agent.Frame, error) {
+	defer physicalPixels()()
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	area, err := w.bounds()
+	if err != nil {
+		return nil, err
+	}
+	if hung, _, _ := isHung.Call(w.handle); hung != 0 {
+		return nil, errors.New("the target window is unresponsive")
+	}
+	var affinity uint32
+	if ok, _, _ := getAffinity.Call(w.handle, uintptr(unsafe.Pointer(&affinity))); ok != 0 && affinity != 0 {
+		return nil, errors.New("the target window is protected from capture")
+	}
+	src, err := newSurface(area.Dx(), area.Dy())
+	if err != nil {
+		return nil, err
+	}
+	defer src.close()
+	// PW_RENDERFULLCONTENT asks only this HWND to render. Do not BitBlt the
+	// desktop as a fallback: an overlapping window might contain secrets.
+	ok, _, _ := printWindow.Call(w.handle, src.dc, 2)
+	if ok == 0 {
+		return nil, errors.New("this window does not support capture")
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	after, err := w.bounds()
+	if err != nil || after != area {
+		return nil, agent.ErrStale
+	}
+	gdiFlush.Call()
+	width, height := agent.Fit(area.Dx(), area.Dy(), edge)
+	var uncached frameStore
+	store := &uncached
+	if w.state != nil {
+		// Only hold this lock for local work. A blocked PrintWindow must
+		// never hold up cancellation or Close.
+		w.state.mu.Lock()
+		defer w.state.mu.Unlock()
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		store = &w.state.frames
+	}
+	pixels := store.acquire(width, height)
+	srcPixels := unsafe.Slice((*uint32)(src.bits), area.Dx()*area.Dy())
+	dst := unsafe.Slice((*uint32)(unsafe.Pointer(&pixels.Pix[0])), width*height)
+	if !resizeBGR(srcPixels, area.Dx(), area.Dy(), dst, width, height) {
+		return nil, errBlank
+	}
+	return store.publish(pixels, area)
+}
