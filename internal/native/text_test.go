@@ -61,7 +61,7 @@ func TestNativeTextRecognition(t *testing.T) {
 func TestLookupCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	_, err := boundedLookup(ctx, func(context.Context) (bool, error) {
+	_, err := boundedLookup(ctx, time.Second, func(context.Context) (bool, error) {
 		t.Error("started an already cancelled lookup")
 		return true, nil
 	})

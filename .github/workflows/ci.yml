@@ -21,7 +21,7 @@ jobs:
         os: >-
           ${{ fromJSON(inputs.targets == 'Windows ARM64 and Intel Mac'
             && '["windows-11-arm","macos-15-intel"]'
-            || '["ubuntu-latest","windows-latest","macos-latest"]') }}
+            || '["ubuntu-latest","windows-latest","macos-15"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27.x"
-          architecture: ${{ (matrix.os == 'windows-11-arm' || matrix.os == 'macos-latest') && 'arm64' || 'x64' }}
+          architecture: ${{ (matrix.os == 'windows-11-arm' || matrix.os == 'macos-15') && 'arm64' || 'x64' }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"

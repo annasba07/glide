@@ -242,6 +242,9 @@ func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string
 		return image.Rectangle{}, agent.ErrStale
 	}
 	if out == nil && found.Empty() {
+		if count > 0 {
+			return image.Rectangle{}, agent.ErrLabelBlocked
+		}
 		return image.Rectangle{}, agent.ErrLabelMissing
 	}
 	return found, nil

@@ -177,6 +177,7 @@ func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string
 	}
 	budget := 512
 	var found image.Rectangle
+	blocked := false
 	var scan func(objc.ID, int) error
 	scan = func(node objc.ID, depth int) error {
 		if err := ctx.Err(); err != nil {
@@ -192,6 +193,9 @@ func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string
 		}
 		defer cfRelease(info)
 		if nsString(valueAt(info, 5, cfTextType())) == "AXSecureTextField" {
+			if out == nil && (strings.EqualFold(label, nsString(valueAt(info, 0, cfTextType()))) || strings.EqualFold(label, nsString(valueAt(info, 1, cfTextType())))) {
+				blocked = true
+			}
 			return nil
 		}
 		if depth > 0 && out != nil {
@@ -206,6 +210,8 @@ func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string
 					return agent.ErrLabelAmbiguous
 				}
 				found = r
+			} else {
+				blocked = true
 			}
 		}
 		children := valueAt(info, 6, cfArrayType())
@@ -237,6 +243,9 @@ func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string
 		return image.Rectangle{}, agent.ErrStale
 	}
 	if out == nil && found.Empty() {
+		if blocked {
+			return image.Rectangle{}, agent.ErrLabelBlocked
+		}
 		return image.Rectangle{}, agent.ErrLabelMissing
 	}
 	return found, nil

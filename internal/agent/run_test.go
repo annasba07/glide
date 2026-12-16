@@ -104,7 +104,7 @@ func TestNoProgressAndBounds(t *testing.T) {
 	for _, changed := range []bool{true, false} {
 		d := &fake{changed: changed}
 		res, err := Run(t.Context(), d, next(clickPlanner), "test", Options{Mode: Review, Steps: 2}, Hooks{Confirm: yes})
-		if changed && (!errors.Is(err, ErrLimit) || d.applied != 2) {
+		if changed && (!errors.Is(err, ErrCycle) || d.applied != 1) {
 			t.Fatal(err, d)
 		}
 		if !changed && (!errors.Is(err, ErrNoProgress) || d.applied != 1) {
@@ -114,7 +114,16 @@ func TestNoProgressAndBounds(t *testing.T) {
 			t.Fatal("unbounded task")
 		}
 	}
-	d := &fake{}
+	// Distinct steps still exercise the separate upper bound.
+	d := &fake{changed: true}
+	nextPoint := next(func(_ context.Context, r Request) (Action, error) {
+		return Action{Op: "click", X: 100 + 500*len(r.History), Y: 300}, nil
+	})
+	res, err := Run(t.Context(), d, nextPoint, "test", Options{Mode: Review, Steps: 2}, Hooks{Confirm: yes})
+	if !errors.Is(err, ErrLimit) || d.applied != 2 || res.Stats.Requests != 2 {
+		t.Fatal(res, err, d)
+	}
+	d = &fake{}
 	for _, o := range []Options{{Mode: "play"}, {Steps: -2}, {Steps: 31}, {Edge: 4096}} {
 		if _, err := Run(t.Context(), d, next(clickPlanner), "test", o, Hooks{Confirm: yes}); err == nil || d.captures != 0 {
 			t.Fatal("invalid options executed")

@@ -247,3 +247,31 @@ func TestContinueAfterVerifiedSwitches(t *testing.T) {
 		})
 	}
 }
+
+func TestNamedClickFollowUpCannotRepeat(t *testing.T) {
+	d := &named{match: image.Rect(1, 2, 3, 6)}
+	d.changed = true
+	n, approvals := 0, 0
+	p := next(func(_ context.Context, r Request) (Action, error) {
+		n++
+		switch n {
+		case 1:
+			return Action{Op: "locate", Text: "Camera"}, nil
+		case 2:
+			if r.LastLabel != "Camera" || r.Unchanged {
+				t.Fatal("unnamed input")
+			}
+			d.match = d.match.Add(image.Pt(2, 0))
+			return Action{Op: "wait", Amount: 50}, nil
+		default:
+			if r.LastLabel != "Camera" {
+				t.Fatal("wait erased input history")
+			}
+			return Action{Op: "locate", Text: "Camera"}, nil
+		}
+	})
+	res, err := Run(t.Context(), d, p, "do this once", Options{Mode: Review}, Hooks{Confirm: func(_ context.Context, e Event) bool { approvals++; return true }})
+	if !errors.Is(err, ErrCycle) || approvals != 1 || res.Stats.Applied != 1 || n != 3 {
+		t.Fatal(res, err, approvals, n)
+	}
+}

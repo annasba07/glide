@@ -6,7 +6,7 @@ import (
 	"image"
 )
 
-// LabelFinder is an optional capability for direct user requests. It never
+// LabelFinder resolves an exact label within the selected window. It never
 // gives a model access to accessibility data, element values or another app.
 type LabelFinder interface {
 	FindLabel(context.Context, *Frame, string) (image.Rectangle, error)
@@ -14,6 +14,7 @@ type LabelFinder interface {
 
 var (
 	ErrLabelMissing   = errors.New("no visible control with that exact label. Check the label or try a visual request such as “Find the save button”")
+	ErrLabelBlocked   = errors.New("the matching control is disabled, protected or not fully visible")
 	ErrLabelAmbiguous = errors.New("more than one control has this label. Use a more specific visual request")
 )
 

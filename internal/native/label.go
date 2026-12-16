@@ -19,7 +19,7 @@ func (w *Window) FindLabel(parent context.Context, frame *agent.Frame, label str
 	if !w.valid() || frame == nil || !agent.CleanText(label, 120) {
 		return image.Rectangle{}, errMissing
 	}
-	return boundedLookup(parent, func(ctx context.Context) (image.Rectangle, error) {
+	return boundedLookup(parent, 4*time.Second, func(ctx context.Context) (image.Rectangle, error) {
 		return w.findLabel(ctx, frame.Screen, label)
 	})
 }
@@ -28,7 +28,7 @@ func (w *Window) Switches(parent context.Context, frame *agent.Frame) ([]agent.S
 	if !w.valid() || frame == nil {
 		return nil, errMissing
 	}
-	return boundedLookup(parent, func(ctx context.Context) ([]agent.Switch, error) {
+	return boundedLookup(parent, 4*time.Second, func(ctx context.Context) ([]agent.Switch, error) {
 		return w.switches(ctx, frame.Screen)
 	})
 }
@@ -37,17 +37,17 @@ func (w *Window) ReadText(parent context.Context, frame *agent.Frame) ([]agent.T
 	if !w.valid() || frame == nil {
 		return nil, errMissing
 	}
-	return boundedLookup(parent, func(ctx context.Context) ([]agent.TextLine, error) {
+	return boundedLookup(parent, 12*time.Second, func(ctx context.Context) ([]agent.TextLine, error) {
 		return recognize(ctx, frame)
 	})
 }
 
-func boundedLookup[T any](parent context.Context, work func(context.Context) (T, error)) (T, error) {
+func boundedLookup[T any](parent context.Context, timeout time.Duration, work func(context.Context) (T, error)) (T, error) {
 	var zero T
 	if err := parent.Err(); err != nil {
 		return zero, err
 	}
-	ctx, cancel := context.WithTimeout(parent, 4*time.Second)
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	select {
 	case lookupSlot <- struct{}{}:

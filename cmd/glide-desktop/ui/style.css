@@ -176,6 +176,20 @@ input[type=checkbox] { width:15px; height:15px; accent-color:var(--blue); margin
   #composer { padding:10px; }
   textarea { height:52px; font-size:15px; }
   #keys { margin-top:10px; }
+  /* Keep the preview in view while long plans scroll independently. */
+  body:has(#approval:not([hidden])) { overflow:hidden; }
+  main:has(#approval:not([hidden])) { flex:1 1 auto; gap:9px; padding-bottom:8px; }
+  main:has(#approval:not([hidden])) #stage { height:clamp(174px,33vh,320px); }
+  #panel:has(#approval:not([hidden])) { min-height:0; overflow:auto; gap:8px; }
+  #panel:has(#approval:not([hidden])) :is(.intro,#mic,#mode,#steps,#keys) { display:none; }
+  #panel:has(#approval:not([hidden])) #composer { display:flex; gap:10px; align-items:center; padding:6px 9px; border-radius:12px; }
+  #panel:has(#approval:not([hidden])) .tools { margin:0; flex:none; }
+  #panel:has(#approval:not([hidden])) textarea { height:40px; font-size:13px; }
+  #panel:has(#approval:not([hidden])) #activity { gap:6px; }
+  #approval { padding:10px 13px; }
+  #changes { margin:5px 0; }
+  #changes li { padding-block:2px; }
+  #command { margin:6px 0 9px; }
 }
 @media (prefers-color-scheme:dark) {
   :root {

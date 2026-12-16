@@ -40,6 +40,10 @@ type Request struct {
 	ReadOnly         bool
 	Replanned        bool
 	SwitchesVerified bool
+	// LastLabel echoes only a proposal from this provider. Never populate
+	// it with a name obtained from accessibility or local OCR.
+	LastLabel     string
+	AfterFollowUp bool
 }
 
 type Planner interface {
@@ -159,6 +163,8 @@ type run struct {
 	commands                            []Action
 	frame                               *Frame
 	history                             []Action
+	lastLabel                           string
+	afterFollowUp                       bool
 	verified                            []Switch
 	guard                               progressGuard
 	text                                textCache
@@ -246,7 +252,7 @@ func (r *run) next() (Action, error) {
 			r.stats.Requests++
 			t := time.Now()
 			a, err = r.planner.Next(r.ctx, Request{Task: r.task, Frame: r.frame, History: slices.Clone(r.history),
-				Unchanged: r.unchanged, ReadOnly: r.opts.Mode == Ask, Replanned: r.replanned, SwitchesVerified: r.completed != nil})
+				Unchanged: r.unchanged, ReadOnly: r.opts.Mode == Ask, Replanned: r.replanned, SwitchesVerified: r.completed != nil, LastLabel: r.lastLabel, AfterFollowUp: r.afterFollowUp})
 			r.planningTime(t)
 			r.replanned = false
 			if err != nil {
@@ -414,6 +420,13 @@ func (r *run) dispatch(a Action) (bool, error) {
 	r.stats.DispatchMS = r.dispatchTime.Milliseconds()
 	if err != nil {
 		return false, fmt.Errorf("input interrupted: %w", err)
+	}
+	if !r.local() {
+		r.afterFollowUp = r.completed != nil
+		r.lastLabel = ""
+		if r.plan == nil {
+			r.lastLabel = r.label
+		}
 	}
 	r.completed = nil
 	r.stats.Applied++

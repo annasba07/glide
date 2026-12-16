@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -148,6 +149,12 @@ func describe(r agent.Request) string {
 	}
 	if r.SwitchesVerified {
 		b.WriteString("\nAll requested switch states have been verified locally. This part is complete. Return the next non-switch step for the remaining task or done.")
+	}
+	if r.LastLabel != "" {
+		b.WriteString("\nThe last click was the control you requested as " + strconv.Quote(r.LastLabel) + ". Do not activate it again.")
+	}
+	if r.AfterFollowUp {
+		b.WriteString("\nThe previous switch changes were verified, and the subsequent input has been sent. Check its visible result before proposing anything else.")
 	}
 	if r.Replanned {
 		b.WriteString("\nThe last preview became stale before input. That action was discarded. Re-evaluate this new image.")

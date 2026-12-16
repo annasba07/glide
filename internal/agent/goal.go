@@ -202,6 +202,18 @@ func (r *run) preventReversal(a Action) error {
 	if a.Op != "click" && a.Op != "double" {
 		return nil
 	}
+	// A success message changes pixels. It does not justify clicking
+	// the same button twice. Waiting does not reset this guard.
+	for i := len(r.history) - 1; i >= 0; i-- {
+		prev := r.history[i]
+		if prev.Op == "wait" {
+			continue
+		}
+		if (prev.Op == "click" || prev.Op == "double") && (prev.X == a.X && prev.Y == a.Y || r.lastLabel != "" && strings.EqualFold(r.lastLabel, r.label)) {
+			return ErrCycle
+		}
+		break
+	}
 	p := Point(r.frame.Screen, a.X, a.Y)
 	for _, old := range r.verified {
 		if p.In(old.Bounds) {

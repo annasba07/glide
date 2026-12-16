@@ -31,7 +31,7 @@ func (p *printed) ReadText(ctx context.Context, f *Frame) ([]TextLine, error) {
 }
 
 func TestTextRecognitionBoundary(t *testing.T) {
-	for _, scenario := range []string{"native", "text", "duplicate", "partial", "invalid", "ambiguous", "stale", "strict", "too many", "cancel"} {
+	for _, scenario := range []string{"native", "text", "duplicate", "partial", "invalid", "ambiguous", "stale", "blocked", "strict", "too many", "cancel"} {
 		t.Run(scenario, func(t *testing.T) {
 			cmd := `find "Search"`
 			match := TextLine{Text: "SEARCH", Box: image.Rect(3, 2, 7, 6)}
@@ -60,6 +60,10 @@ func TestTextRecognitionBoundary(t *testing.T) {
 			case "stale":
 				d.changeAfterRead = true
 				want = ErrStale
+			case "blocked":
+				d.findErr = ErrLabelBlocked
+				want = ErrLabelBlocked
+				reads = 0
 			case "strict":
 				cmd = `click "Search"`
 				want = ErrLabelMissing

@@ -404,7 +404,11 @@ async function decide(allow) {
     if (!await call("Decide", current.id, challenge, allow)) report("This action expired. Run the task again.");
   } catch (e) { report(errorText(e)); }
 }
-$("approve").onclick = () => decide(true);
+// A double-click on the plan must not also approve its first action.
+$("approve").onclick = e => { if (e.detail <= 1) decide(true); };
+$("approve").onkeydown = e => {
+  if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+};
 $("decline").onclick = () => decide(false);
 function duration(ms) {
   return ms >= 1000 ? (ms / 1000).toFixed(2) + " s" : ms === 0 ? "<1 ms" : ms + " ms";
