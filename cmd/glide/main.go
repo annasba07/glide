@@ -28,7 +28,7 @@ const help = `Glide · a window-scoped voice and screen agent
   glide models                            Find installed Ollama vision models
   glide windows                           List available windows
   glide run --window ID --task "scroll down"
-  glide run --window ID --task "Which page is open?" --model NAME --share
+  glide run --window ID --task "Which page is open?" --mode ask --model NAME --share
   glide doctor                            Check platform and key availability
 
 Real windows start in guide mode. Use --mode review --control for live
@@ -96,7 +96,11 @@ func execute(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 	steps := fs.Int("steps", 10, "maximum 1–30 planning rounds")
 	edge := fs.Int("edge", agent.DefaultEdge, "long edge in pixels, 640–2048")
 	win := fs.String("window", "", "window ID from glide windows")
-	mode := fs.String("mode", "guide", "guide, review or assist (unattended scrolling and local navigation)")
+	defaultMode := agent.Guide
+	if demo {
+		defaultMode = agent.Review
+	}
+	mode := fs.String("mode", string(defaultMode), "ask (answers only), guide, review or assist (local navigation)")
 	control := fs.Bool("control", false, "allow input in review or assist mode")
 	share := fs.Bool("share", false, "send the request and selected window to the chosen model")
 	voiceFile := fs.String("voice-file", "", "16 kHz mono PCM16 WAV, up to 20 seconds")
@@ -139,7 +143,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 	if !agent.CleanText(*task, agent.MaxTask) {
 		return errors.New("enter a one-line --task or use --voice-file")
 	}
-	commands, err := agent.LocalCommands(*task)
+	commands, err := agent.Commands(*task, agent.Mode(*mode))
 	instant := len(commands) > 0
 	if err != nil {
 		return err
@@ -168,7 +172,6 @@ func execute(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 		if planner == nil {
 			planner = list
 		}
-		*mode = string(agent.Review)
 		fmt.Fprintln(out, "Practice · Kyoto packing list · simulated input")
 	} else {
 		if *win == "" {
@@ -178,8 +181,8 @@ func execute(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 			return agent.ErrNoPlanner
 		}
 		live := *mode == "review" || *mode == "assist"
-		if !live && *mode != "guide" || live != *control {
-			return errors.New("use --mode guide or explicitly pair --control with --mode review or assist")
+		if !live && *mode != "guide" && *mode != "ask" || live != *control {
+			return errors.New("use --mode guide or ask without control, or explicitly pair --control with --mode review or assist")
 		}
 		w, err := native.Open(ctx, *win)
 		if err != nil {
@@ -201,7 +204,12 @@ func execute(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 	hooks := agent.Hooks{
 		Notify: func(e agent.Event) {
 			switch e.Stage {
+			case "replan":
+				fmt.Fprintln(out, "Window changed. Previous approval discarded. Requesting a fresh proposal.")
 			case "suggested", "applied", "waiting":
+				if e.Stage == "suggested" {
+					showChanges(out, e)
+				}
 				fmt.Fprintf(out, "%02d  %-10s  %s\n", e.Step, e.Stage, e.Action)
 			}
 		},
@@ -212,10 +220,12 @@ func execute(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 			if e.LocalSteps > 1 {
 				fmt.Fprintf(out, "Step %d of %d. ", e.Step, e.LocalSteps)
 			}
-			if e.Label != "" {
-				fmt.Fprintf(out, "Control %q. ", e.Label)
+			showChanges(out, e)
+			if e.Scope {
+				fmt.Fprint(out, "Accept this plan? Each input still requires approval. Type yes to continue > ")
+			} else {
+				fmt.Fprintf(out, "Apply %s to this window? Type yes to approve > ", e.Action)
 			}
-			fmt.Fprintf(out, "Apply %s to this window? Type yes to approve > ", e.Action)
 			reply := make(chan bool, 1)
 			go func() { line, err := reader.ReadString('\n'); reply <- err == nil && strings.TrimSpace(line) == "yes" }()
 			select {
@@ -228,11 +238,33 @@ func execute(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 			}
 		},
 	}
-	res, err := agent.Run(ctx, target, planner, *task, agent.Options{Mode: agent.Mode(*mode), Steps: *steps, Edge: *edge}, hooks)
+	res, err := agent.Run(ctx, target, planner, *task, agent.Options{Mode: agent.Mode(*mode), Steps: *steps, Edge: *edge, Replan: true}, hooks)
 	if res.Message != "" && res.State != "suggested" {
 		fmt.Fprintln(out, res.Message)
 	}
 	s := res.Stats
-	fmt.Fprintf(out, "%d ms · %d captures (%d reused) · %d actions · %d planner calls (%d ms)\n", s.ElapsedMS, s.Captures, s.Reused, s.Applied, s.Requests, s.PlanMS)
+	if list, ok := target.(*practice.List); ok && s.Applied > 0 {
+		fmt.Fprintln(out, list.Summary())
+	}
+	fmt.Fprintf(out, "%d ms · %d captures (%d reused) · %d actions · %d planner calls (%d ms) · %d verified switches · %d replans\n", s.ElapsedMS, s.Captures, s.Reused, s.Applied, s.Requests, s.PlanMS, s.Verified, s.Replans)
 	return err
+}
+
+func showChanges(out io.Writer, e agent.Event) {
+	for i, c := range e.Changes {
+		state := "off"
+		if c.On {
+			state = "on"
+		}
+		fmt.Fprintf(out, "%d. %q → %s\n", i+1, c.Label, state)
+	}
+	if e.Continue {
+		fmt.Fprintln(out, "The planner will review the result for further steps.")
+	}
+	if e.Index != 0 && !e.Scope {
+		fmt.Fprintf(out, "Change %d of %d. ", e.Index, len(e.Changes))
+	}
+	if e.Label != "" {
+		fmt.Fprintf(out, "Control %q (%s). ", e.Label, e.Source)
+	}
 }

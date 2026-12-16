@@ -4,9 +4,10 @@ import {record, speak} from "./voice.js";
 
 const modes = {
   play: ["Practice", "Run automatically inside the sample list.", "layers"],
+  ask: ["Ask", "Answer a question about this window. No clicks or typing.", "search"],
   guide: ["Guide", "Show the next step without sending input.", "compass"],
   review: ["Review", "Ask before every click, key press and text entry.", "eye"],
-  assist: ["Assist", "Allow scrolling and direct navigation shortcuts. Review all other input.", "bolt"]
+  assist: ["Assist", "Allow direct scrolling and navigation shortcuts. Review every model action.", "bolt"]
 };
 const practice = "practice";
 let target = {id: practice, title: "Practice window"};
@@ -62,13 +63,15 @@ function details() {
   if (!demo && !prefs.model) $("hint").textContent += " Set up a model for visual tasks.";
   $("scope").lastElementChild.textContent = demo ?
     (prefs.useModel ? "Practice only · Vision model" : "Practice only · No desktop access") :
-    (mode === "guide" ? "Window preview · No input" : "Single window · Hold Esc to stop");
+    (mode === "guide" || mode === "ask" ? "Window preview · No input" : "Single window · Hold Esc to stop");
   $("stage").classList.toggle("real", !demo);
   $("windowName").textContent = target.title;
   $("target").title = "Choose a window · " + target.title;
   $("refresh").title = demo ? "Reset practice list" : "Refresh window preview";
   $("refresh").setAttribute("aria-label", $("refresh").title);
-  const requests = demo ?
+  const requests = mode === "ask" ?
+    (demo ? [["search", "What’s left to pack?"]] :
+      [["search", "What’s in this window?"], ["list", "Summarize what’s visible."]]) : demo ?
     [["camera", "Pack my camera"], ["list", "Pack everything"], ["search", "What’s left to pack?"]] :
     [["cursor", "Scroll down"], ["search", "Click Search"], ["layers", "What’s in this window?"]];
   $("examples").replaceChildren();
@@ -218,7 +221,7 @@ $("practice").onclick = () => selectWindow({id: practice, title: "Practice windo
 $("mode").onclick = () => {
   const choices = $("modeChoices");
   choices.replaceChildren();
-  for (const value of isPractice() ? ["play","guide","review"] : ["guide","review","assist"]) {
+  for (const value of isPractice() ? ["play","ask","guide","review"] : ["ask","guide","review","assist"]) {
     const [label, hint, glyph] = modes[value];
     choices.append(choice(glyph, label, hint, () => {
       mode = value;
@@ -261,6 +264,28 @@ function describe(a, label) {
     default: return a.text;
   }
 }
+function review(e) {
+  const changes = e.changes || [];
+  const list = $("changes");
+  list.replaceChildren();
+  list.hidden = !changes.length;
+  for (const [i, change] of changes.entries()) {
+    const row = node("li", "");
+    row.append(node("bdi", change.label), node("strong", change.on ? "On" : "Off"));
+    if (!e.scope && i + 1 === e.index) row.setAttribute("aria-current", "step");
+    list.append(row);
+  }
+  const title = $("approval").querySelector("strong");
+  title.textContent = e.scope ? "Review all proposed changes" : changes.length ?
+    "Review change " + e.index + " of " + changes.length : e.localSteps > 1 ?
+      "Review action " + e.step + " of " + e.localSteps : "Review this action";
+  const source = {ocr:"On-device text recognition", accessibility:"Accessibility", switch:"Switch state"}[e.source];
+  $("command").textContent = e.scope ?
+    "Each click still needs your approval." + (e.continue ? " The planner will check for further steps." : "") :
+    describe(e.action, e.label) + (source ? "\n" + source : "");
+  $("approve").textContent = e.scope ? "Accept plan" : "Allow once";
+}
+
 function guide(action) {
   if (!action) return "";
   const pointer = {
@@ -332,6 +357,9 @@ on("update", e => {
   switch (e.stage) {
     case "capture": step("Reading the selected window…", true); break;
     case "locating": step("Looking for a matching control…", true); break;
+    case "replan": marker(); step("Window changed. Previous approval discarded."); break;
+    case "verifying": step("Checking switch states…", true); break;
+    case "observed": marker(); step(""); break;
     case "planning": step(isPractice() && !prefs.useModel ? "Checking the list…" : "Waiting for the vision model…", true); break;
     case "approval":
       pending = e.challenge;
@@ -345,9 +373,7 @@ on("update", e => {
       countdown = setInterval(updateExpiry, 500);
       marker(e.action);
       step("");
-      $("approval").querySelector("strong").textContent = e.localSteps > 1 ?
-        "Review action " + e.step + " of " + e.localSteps : "Review this action";
-      $("command").textContent = describe(e.action, e.label);
+      review(e);
       $("approval").hidden = false;
       $("approve").disabled = true;
       $("decline").disabled = false;
@@ -359,7 +385,10 @@ on("update", e => {
     case "waiting": marker(e.action); step(describe(e.action, e.label), true); break;
     case "applied": step(describe(e.action, e.label), false); break;
     case "suggested":
-      current.suggestion = guide(e.action) + (e.localSteps > 1 ? " Guide previews only the first step." : "");
+      const change = e.changes?.[0];
+      const hint = change ? "Turn “" + change.label + "” " + (change.on ? "on." : "off.") : guide(e.action);
+      current.suggestion = hint + (e.localSteps > 1 || e.changes?.length > 1 ? " Guide previews only the first step." : "") +
+        (e.source === "ocr" ? " Matched by on-device text recognition." : "");
       marker(e.action); step(""); break;
     case "ask":
     case "done": marker(); step(""); break;
@@ -396,6 +425,7 @@ function finish(result) {
     for (const [name,value] of [
       ["Window captures", s.captures], ["Identical captures reused", s.reused],
       ["Planner calls", s.requests], ["Actions applied", s.applied],
+      ["Verified changes", s.verified], ["Stale previews replanned", s.replans],
       ["Capture time", s.captureMs + " ms"], ["Planner time", s.planMs + " ms"],
       ["Input time", s.dispatchMs + " ms"], ["Total including approval", s.elapsedMs + " ms"]
     ]) dl.append(node("dt",name), node("dd",value));

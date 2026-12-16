@@ -102,9 +102,17 @@ func TestWindowsCapture(t *testing.T) {
 			0x90000000, ^uintptr(19999), ^uintptr(19999), 1600, 900, 0, 0, instance, 0)
 		if h != 0 {
 			button, _ := windows.UTF16PtrFromString("BUTTON")
-			for i, txt := range []string{"Camera", "Duplicate", "Duplicate"} {
+			for i, txt := range []string{"Camera", "Duplicate", "Duplicate", "Notifications", "Updates"} {
 				caption, _ := windows.UTF16PtrFromString(txt)
-				child, _, _ := create.Call(0, uintptr(unsafe.Pointer(button)), uintptr(unsafe.Pointer(caption)), 0x50000000, 100, uintptr(80+70*i), 220, 50, h, uintptr(i+1), instance, 0)
+				style := uintptr(0x50000000)
+				if i >= 3 {
+					style |= 3
+				} // BS_AUTOCHECKBOX
+				child, _, _ := create.Call(0, uintptr(unsafe.Pointer(button)), uintptr(unsafe.Pointer(caption)), style, 100, uintptr(80+70*i), 220, 50, h, uintptr(i+1), instance, 0)
+				if i == 3 && child != 0 {
+					// Set the initial state of our own off-screen fixture.
+					user32.NewProc("SendMessageW").Call(child, 0x00f1, 1, 0)
+				}
 				if child == 0 {
 					destroy.Call(h)
 					ready <- 0
@@ -183,6 +191,20 @@ func TestWindowsCapture(t *testing.T) {
 		if _, err := w.FindLabel(t.Context(), first, name); !errors.Is(err, want) {
 			t.Errorf("label %q: got %v want %v", name, err, want)
 		}
+	}
+	controls, err := w.Switches(t.Context(), first)
+	if err != nil || len(controls) != 2 {
+		t.Fatalf("fixture checkbox query returned %v, %v", controls, err)
+	}
+	got := map[string]bool{}
+	for _, v := range controls {
+		if v.Bounds.Empty() || !v.Bounds.In(first.Screen) {
+			t.Errorf("invalid bounds %v", v)
+		}
+		got[v.Label] = v.On
+	}
+	if v, ok := got["Updates"]; !ok || v || !got["Notifications"] {
+		t.Errorf("bad checkbox states %v", got)
 	}
 	// Both checks exit before any attempt to change focus or deliver input.
 	ctx, cancel := context.WithCancel(t.Context())

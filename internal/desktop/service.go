@@ -195,14 +195,14 @@ func (s *Service) Preview(parent context.Context, id string, reset bool) (*Image
 }
 
 func route(d Start) (Route, agent.Planner, error) {
-	out := Route{Control: d.Window != Practice && d.Mode != agent.Guide}
-	if d.Window == "" || (d.Mode != agent.Guide && d.Mode != agent.Review && d.Mode != agent.Assist && !(d.Window == Practice && d.Mode == "play")) {
+	out := Route{Control: d.Window != Practice && d.Mode != agent.Guide && d.Mode != agent.Ask}
+	if d.Window == "" || (d.Mode != agent.Ask && d.Mode != agent.Guide && d.Mode != agent.Review && d.Mode != agent.Assist && !(d.Window == Practice && d.Mode == "play")) {
 		return out, nil, errors.New("pick a valid window and mode")
 	}
 	if !agent.CleanText(d.Task, agent.MaxTask) {
 		return out, nil, errors.New("enter a single-line request of up to 2,000 characters")
 	}
-	commands, err := agent.LocalCommands(d.Task)
+	commands, err := agent.Commands(d.Task, d.Mode)
 	out.LocalSteps = len(commands)
 	out.Instant = out.LocalSteps != 0
 	if err != nil || out.Instant || (d.Window == Practice && !d.UseModel) {
@@ -297,6 +297,9 @@ func (s *Service) Run(parent context.Context, d Start) (Report, error) {
 		},
 		Confirm: func(ctx context.Context, e agent.Event) bool {
 			if play {
+				if e.Scope {
+					return true
+				}
 				// The practice pointer remains visible long enough to follow.
 				e.Stage = "preview"
 				if s.notify != nil {
@@ -315,7 +318,7 @@ func (s *Service) Run(parent context.Context, d Start) (Report, error) {
 			return s.confirm(ctx, update(e))
 		},
 	}
-	state, runErr := agent.Run(ctx, target, planner, d.Task, agent.Options{Mode: d.Mode, Edge: d.Edge, Steps: d.Steps}, hooks)
+	state, runErr := agent.Run(ctx, target, planner, d.Task, agent.Options{Mode: d.Mode, Edge: d.Edge, Steps: d.Steps, Replan: true}, hooks)
 	result = Report{Result: state, Sequence: seq}
 	if err != nil {
 		return result, err

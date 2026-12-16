@@ -39,7 +39,9 @@ jobs:
       - run: go mod download
       - run: go mod verify
       - run: go vet -tags purego,production ./...
-      - run: go test -count=1 -timeout=2m -tags purego,production ./...
+      - run: go test -v -count=1 -timeout=2m -tags purego,production ./...
+        env:
+          GLIDE_TEST_CAPTURE: ${{ runner.os == 'Windows' && '1' || '' }}
       - run: node --test tools/voice.test.mjs
       - run: go run ./cmd/glide demo --task "Pack everything"
       - if: runner.os == 'Linux'

@@ -26,7 +26,10 @@ func clickLabel(ctx context.Context, target Target, frame *Frame, label string) 
 	if err != nil {
 		return Action{}, err
 	}
-	screen := frame.Screen
+	return clickRect(frame.Screen, rect)
+}
+
+func clickRect(screen, rect image.Rectangle) (Action, error) {
 	if rect.Empty() || !rect.In(screen) || screen.Dx() < 2 || screen.Dy() < 2 {
 		return Action{}, ErrLabelMissing
 	}

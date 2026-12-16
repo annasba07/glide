@@ -19,33 +19,65 @@ func (w *Window) FindLabel(parent context.Context, frame *agent.Frame, label str
 	if !w.valid() || frame == nil || !agent.CleanText(label, 120) {
 		return image.Rectangle{}, errMissing
 	}
+	return boundedLookup(parent, func(ctx context.Context) (image.Rectangle, error) {
+		return w.findLabel(ctx, frame.Screen, label)
+	})
+}
+
+func (w *Window) Switches(parent context.Context, frame *agent.Frame) ([]agent.Switch, error) {
+	if !w.valid() || frame == nil {
+		return nil, errMissing
+	}
+	return boundedLookup(parent, func(ctx context.Context) ([]agent.Switch, error) {
+		return w.switches(ctx, frame.Screen)
+	})
+}
+
+func (w *Window) ReadText(parent context.Context, frame *agent.Frame) ([]agent.TextLine, error) {
+	if !w.valid() || frame == nil {
+		return nil, errMissing
+	}
+	return boundedLookup(parent, func(ctx context.Context) ([]agent.TextLine, error) {
+		return recognize(ctx, frame)
+	})
+}
+
+func boundedLookup[T any](parent context.Context, work func(context.Context) (T, error)) (T, error) {
+	var zero T
 	if err := parent.Err(); err != nil {
-		return image.Rectangle{}, err
+		return zero, err
 	}
 	ctx, cancel := context.WithTimeout(parent, 4*time.Second)
 	defer cancel()
 	select {
 	case lookupSlot <- struct{}{}:
 	case <-ctx.Done():
-		return image.Rectangle{}, ctx.Err()
+		return zero, ctx.Err()
 	}
 	type result struct {
-		rect image.Rectangle
-		err  error
+		value T
+		err   error
 	}
 	ch := make(chan result, 1)
 	go func() {
-		rect, err := w.findLabel(ctx, frame.Screen, label)
-		<-lookupSlot
-		ch <- result{rect, err}
+		defer func() { <-lookupSlot }()
+		if err := ctx.Err(); err != nil {
+			ch <- result{zero, err}
+			return
+		}
+		v, err := work(ctx)
+		ch <- result{v, err}
 	}()
 	select {
 	case <-ctx.Done():
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return image.Rectangle{}, errors.New("the app took too long to look up this label")
+			return zero, errors.New("the app took too long to read the selected window")
 		}
-		return image.Rectangle{}, ctx.Err()
+		return zero, ctx.Err()
 	case r := <-ch:
-		return r.rect, r.err
+		if err := ctx.Err(); err != nil {
+			return zero, err
+		}
+		return r.value, r.err
 	}
 }

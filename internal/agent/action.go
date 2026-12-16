@@ -56,6 +56,8 @@ func (a Action) String() string {
 		return fmt.Sprintf("wait %d", a.Amount)
 	case "key":
 		return "key " + a.Text
+	case "set", "adjust":
+		return a.Op + " " + a.Text
 	default:
 		b, _ := json.Marshal(a.Text)
 		return a.Op + " " + string(b)
@@ -94,6 +96,13 @@ func (a Action) Validate() error {
 		}
 	case "click", "double", "right":
 		return nil
+	case "set", "adjust":
+		_, err := goals(a.Text)
+		return err
+	case "locate":
+		if validLabel(a.Text) {
+			return nil
+		}
 	case "type", "done", "ask":
 		if CleanText(a.Text, MaxText) {
 			return nil
@@ -171,6 +180,26 @@ func Instant(task string) (a Action, local bool, err error) {
 		return a, true, err
 	}
 	lower := strings.ToLower(task)
+	// Only fully quoted commands opt into local state changes or OCR.
+	// Keep free-form questions and instructions out of this grammar.
+	if verb, tail, ok := strings.Cut(task, " "); ok && strings.HasPrefix(strings.TrimSpace(tail), "\"") {
+		v := strings.ToLower(verb)
+		if v == "check" || v == "uncheck" || v == "find" {
+			var label string
+			if json.Unmarshal([]byte(tail), &label) != nil || !validLabel(label) {
+				return Action{}, true, ErrInvalid
+			}
+			if v == "find" {
+				return Action{Op: "locate", Text: label}, true, nil
+			}
+			sign := "+"
+			if v == "uncheck" {
+				sign = "-"
+			}
+			a, err = States(sign + label)
+			return a, true, err
+		}
+	}
 	if strings.HasPrefix(lower, "type ") {
 		txt := strings.TrimSpace(task[5:])
 		if strings.HasPrefix(txt, "\"") {

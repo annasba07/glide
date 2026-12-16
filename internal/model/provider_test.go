@@ -88,12 +88,12 @@ func TestLocalHTTPAdapters(t *testing.T) {
 					if r.URL.Path != "/v1/chat/completions" || r.Header.Get("Authorization") != "Bearer manual-key" || !bytes.Contains(msg.Content, []byte("data:image/jpeg;base64,/9j/")) {
 						t.Error("wrong destination or image")
 					}
-					fmt.Fprintln(w, `data: {"choices":[{"delta":{"content":"click 500 400"},"finish_reason":"stop"}]}`)
+					fmt.Fprintln(w, `data: {"choices":[{"delta":{"content":"{\"op\":\"click\",\"x\":500,\"y\":400}"},"finish_reason":"stop"}]}`)
 				} else {
 					if r.URL.Path != "/api/chat" || r.Header.Get("Authorization") != "" || len(msg.Images) != 1 || !strings.HasPrefix(msg.Images[0], "/9j/") {
 						t.Error("invalid local request")
 					}
-					fmt.Fprintln(w, `{"message":{"content":"click 500 400"},"done":true}`)
+					fmt.Fprintln(w, `{"message":{"content":"{\"op\":\"click\",\"x\":500,\"y\":400}"},"done":true}`)
 				}
 			}))
 			defer server.Close()
@@ -224,5 +224,60 @@ func TestLocalSpeech(t *testing.T) {
 	}
 	if calls.Load() != 1 {
 		t.Fatal("wrong request count")
+	}
+}
+
+func TestLocalStructuredRequests(t *testing.T) {
+	for _, mode := range []string{"step", "ask", "follow-up", "replan"} {
+		t.Run(mode, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var b struct {
+					Format   json.RawMessage
+					Messages []struct{ Content string }
+				}
+				if err := json.NewDecoder(r.Body).Decode(&b); err != nil || len(b.Messages) != 2 {
+					t.Errorf("invalid request %v", err)
+					w.WriteHeader(400)
+					return
+				}
+				schema := string(b.Format)
+				instruction := b.Messages[0].Content
+				query := b.Messages[1].Content
+				if !strings.Contains(schema, `"additionalProperties":false`) {
+					t.Error("open schema")
+				}
+				switch mode {
+				case "ask":
+					if instruction != readOnlyInstructions || strings.Contains(schema, "click") || !strings.Contains(schema, `"done","ask"`) {
+						t.Error("incorrect Ask schema")
+					}
+				case "follow-up":
+					if strings.Contains(schema, `"set"`) || !strings.Contains(query, "verified locally") {
+						t.Error("missing follow-up constraint")
+					}
+				case "replan":
+					if !strings.Contains(query, "discarded") {
+						t.Error("missing replan notice")
+					}
+				default:
+					if instruction != instructions || !strings.Contains(schema, `"properties":{"op":{"enum":["set"]`) || strings.Index(schema, `"off":`) < strings.Index(schema, `"on":`) {
+						t.Error("the decoder needs op before state arrays and on before off")
+					}
+				}
+				fmt.Fprintln(w, `{"message":{"content":"{\"op\":\"done\",\"text\":\"OK\"}"},"done":true}`)
+			}))
+			defer server.Close()
+			p, err := New(Config{Kind: "ollama", Model: "test", Base: server.URL})
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := tiny(t)
+			r.ReadOnly = mode == "ask"
+			r.SwitchesVerified = mode == "follow-up"
+			r.Replanned = mode == "replan"
+			if a, err := p.Next(t.Context(), r); err != nil || a.Op != "done" {
+				t.Fatal(a, err)
+			}
+		})
 	}
 }

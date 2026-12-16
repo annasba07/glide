@@ -27,6 +27,33 @@ func LocalCommands(task string) ([]Action, error) {
 		}
 		commands = append(commands, cmd)
 		if !more {
+			if len(commands) > 1 {
+				var signed []string
+				for _, command := range commands {
+					if command.Op != "set" {
+						continue
+					}
+					one, e := goals(command.Text)
+					if e != nil {
+						return nil, e
+					}
+					sign := "+"
+					if !one[0].On {
+						sign = "-"
+					}
+					signed = append(signed, sign+one[0].Label)
+				}
+				if len(signed) > 0 {
+					if len(signed) != len(commands) {
+						return nil, errors.New("run check and uncheck separately from other commands")
+					}
+					all, e := States(signed...)
+					if e != nil {
+						return nil, e
+					}
+					return []Action{all}, nil
+				}
+			}
 			return commands, nil
 		}
 		if len(commands) == maxLocalSteps {

@@ -188,3 +188,63 @@ func TestPracticeAutoCannotEscape(t *testing.T) {
 		t.Fatal("play mode on OS target")
 	}
 }
+
+func TestReadOnlyRouting(t *testing.T) {
+	s := New(nil, nil)
+	d := request()
+	d.Mode = agent.Ask
+	d.Task = "Click Camera"
+	r, err := s.Check(d)
+	if err != nil || r.Control || r.Instant || r.LocalSteps != 0 || r.Destination != "" {
+		t.Fatal(r, err)
+	}
+	before, _ := s.Preview(t.Context(), Practice, false)
+	report, err := s.Run(t.Context(), d)
+	after, _ := s.Preview(t.Context(), Practice, false)
+	if err != nil || before.JPEG != after.JPEG || report.Stats.Applied != 0 {
+		t.Fatal(report, err)
+	}
+	d.Window = "some live window"
+	d.Provider = model.Config{Kind: "compatible", Model: "vision", Base: "https://example.com/v1"}
+	r, err = s.Check(d)
+	if err != nil || r.Control || r.Instant || r.Destination != "https://example.com/v1" {
+		t.Fatal(r, err)
+	}
+}
+
+func TestPlanApprovalNeverApprovesAClick(t *testing.T) {
+	var s *Service
+	var challenge string
+	var count, frame int
+	s = New(func(u Update) {
+		if u.Image != nil {
+			frame = u.Sequence
+		}
+		if u.Stage != "approval" {
+			return
+		}
+		count++
+		if len(u.Changes) != 3 || u.FrameSequence != frame || frame == 0 || u.Challenge == "" {
+			t.Error("bad approval", u.Event)
+		}
+		switch count {
+		case 1:
+			if u.Action != nil || !u.Scope || !s.Decide(u.ID, u.Challenge, true) {
+				t.Fatal("missing plan approval")
+			}
+			challenge = u.Challenge
+		case 2:
+			if u.Scope || u.Action == nil || u.Label != "Headphones" || u.Index != 1 || s.Decide(u.ID, challenge, true) || !s.Decide(u.ID, u.Challenge, false) {
+				t.Fatal("expected fresh click approval")
+			}
+		default:
+			t.Fatal("continued after rejection")
+		}
+	}, nil)
+	d := request()
+	d.Task = "Pack everything"
+	res, err := s.Run(t.Context(), d)
+	if err != nil || count != 2 || res.Stats.Applied != 0 || res.State != "stopped" {
+		t.Fatal(res, err, count)
+	}
+}

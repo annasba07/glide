@@ -76,6 +76,36 @@ func (l *List) FindLabel(ctx context.Context, f *agent.Frame, label string) (ima
 	return image.Rectangle{}, agent.ErrLabelMissing
 }
 
+// Switches exposes the same state that produced the visible practice pixels.
+func (l *List) Switches(ctx context.Context, f *agent.Frame) ([]agent.Switch, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if !l.frame.Equal(f) {
+		return nil, agent.ErrStale
+	}
+	out := make([]agent.Switch, len(names))
+	for i, name := range names {
+		y := top + i*rowHeight + rowHeight/2
+		out[i] = agent.Switch{Label: name, Identity: name, Bounds: image.Rect(58, y-20, 98, y+20), On: l.packed[i]}
+	}
+	return out, nil
+}
+
+func (l *List) Summary() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	n := 0
+	for _, on := range l.packed {
+		if on {
+			n++
+		}
+	}
+	return fmt.Sprintf("%d of %d packed.", n, len(names))
+}
+
 func (l *List) Apply(ctx context.Context, f *agent.Frame, a agent.Action) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -106,40 +136,58 @@ func (l *List) Next(ctx context.Context, r agent.Request) (agent.Action, error) 
 	if !l.frame.Equal(r.Frame) {
 		return agent.Action{}, agent.ErrStale
 	}
-	s := strings.ToLower(r.Task)
-	remaining := []string{}
-	for i, n := range names {
-		if !l.packed[i] {
-			remaining = append(remaining, n)
+	// Only the offline demo has this small vocabulary. Match the entire
+	// request so qualifiers, negations and unrelated words never add items.
+	s := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(r.Task)), "’", "'")
+	s = strings.TrimSuffix(s, ".")
+	switch strings.TrimSuffix(s, "?") {
+	case "what's left to pack", "what is left to pack", "what's left", "what is left", "what's missing":
+		var remaining []string
+		for i, name := range names {
+			if !l.packed[i] {
+				remaining = append(remaining, name)
+			}
 		}
-	}
-	if strings.Contains(s, "left") || strings.Contains(s, "missing") || strings.Contains(s, "what") {
 		if len(remaining) == 0 {
 			return answer("Everything is packed."), nil
 		}
 		return answer("Still to pack: " + strings.Join(remaining, ", ") + "."), nil
 	}
-	all := strings.Contains(s, "everything") || strings.Contains(s, "all") || strings.Contains(s, "finish")
-	val := !(strings.Contains(s, "unpack") || strings.Contains(s, "uncheck") || strings.Contains(s, "clear"))
-	match := false
-	for i, n := range names {
-		if all || strings.Contains(s, strings.ToLower(n)) || (i == 3 && strings.Contains(s, "adapter")) {
-			match = true
-			if l.packed[i] != val {
-				return agent.Action{Op: "click", X: 65, Y: (top + i*rowHeight + rowHeight/2) * agent.Scale / height}, nil
+	if r.ReadOnly {
+		return agent.Action{Op: "ask", Text: "Try asking “What’s left to pack?” in practice."}, nil
+	}
+	unknown := agent.Action{Op: "ask", Text: "Try “Pack the camera”, “Pack everything” or “What’s left?”"}
+	verb, items, _ := strings.Cut(s, " ")
+	sign := "+"
+	switch verb {
+	case "pack", "check":
+	case "unpack", "uncheck":
+		sign = "-"
+	default:
+		return unknown, nil
+	}
+	var states []string
+	if items == "everything" || items == "all" {
+		for _, name := range names {
+			states = append(states, sign+name)
+		}
+	} else {
+		for item := range strings.SplitSeq(items, " and ") {
+			item = strings.TrimPrefix(strings.TrimPrefix(item, "my "), "the ")
+			index := -1
+			for i, name := range names {
+				if strings.EqualFold(name, item) {
+					index = i
+					break
+				}
 			}
+			if index < 0 {
+				return unknown, nil
+			}
+			states = append(states, sign+names[index])
 		}
 	}
-	if !match {
-		return agent.Action{Op: "ask", Text: "Try “Pack the camera”, “Pack everything” or “What’s left?”"}, nil
-	}
-	if len(remaining) == 0 {
-		return answer("All five items are packed for Kyoto."), nil
-	}
-	if len(remaining) == len(names) {
-		return answer("Everything is unpacked."), nil
-	}
-	return answer(fmt.Sprintf("List updated. %d of %d packed.", len(names)-len(remaining), len(names))), nil
+	return agent.States(states...)
 }
 
 func answer(s string) agent.Action { return agent.Action{Op: "done", Text: s} }

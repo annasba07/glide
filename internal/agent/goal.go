@@ -1,0 +1,246 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"image"
+	"slices"
+	"strings"
+	"time"
+)
+
+// Switch is a local observation. Labels, identity and geometry from the
+// accessibility API never become part of the provider request.
+type Switch struct {
+	Label    string
+	Bounds   image.Rectangle
+	On       bool
+	Identity string
+}
+
+type SwitchReader interface {
+	Switches(context.Context, *Frame) ([]Switch, error)
+}
+
+type Change struct {
+	Label string `json:"label"`
+	On    bool   `json:"on"`
+}
+
+var (
+	ErrSwitch   = errors.New("could not verify a unique, enabled on/off control. Check its name or use Guide")
+	ErrEffect   = errors.New("could not verify the expected change. Check the window before continuing")
+	ErrReadOnly = errors.New("Ask only accepts answers. No input was sent")
+)
+
+const maxGoals = 16
+
+func validLabel(s string) bool {
+	return CleanText(s, 120) && strings.TrimSpace(s) == s && !strings.ContainsRune(s, '\uFFFD')
+}
+
+// The signed strings describe end states, never a queue of clicks.
+func goals(text string) ([]Change, error) {
+	var entries []string
+	if len(text) > MaxLine || json.Unmarshal([]byte(text), &entries) != nil || len(entries) == 0 || len(entries) > maxGoals {
+		return nil, ErrInvalid
+	}
+	out := make([]Change, 0, len(entries))
+	for _, entry := range entries {
+		if len(entry) < 2 || (entry[0] != '+' && entry[0] != '-') || !validLabel(entry[1:]) {
+			return nil, ErrInvalid
+		}
+		for _, previous := range out {
+			if strings.EqualFold(previous.Label, entry[1:]) {
+				return nil, ErrInvalid
+			}
+		}
+		out = append(out, Change{Label: entry[1:], On: entry[0] == '+'})
+	}
+	return out, nil
+}
+
+// States creates one bounded, terminal switch goal. Used by local planners.
+func States(entries ...string) (Action, error) {
+	b, err := json.Marshal(entries)
+	if err != nil {
+		return Action{}, err
+	}
+	a := Action{Op: "set", Text: string(b)}
+	return a, a.Validate()
+}
+
+func snapshot(ctx context.Context, t Target, f *Frame) ([]Switch, error) {
+	reader, ok := t.(SwitchReader)
+	if !ok {
+		return nil, ErrSwitch
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	v, err := reader.Switches(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	if len(v) == 0 || len(v) > 128 {
+		return nil, ErrSwitch
+	}
+	v = slices.Clone(v)
+	// Normalize enumeration order without ignoring a renamed or moved control.
+	slices.SortFunc(v, func(a, b Switch) int {
+		if v := strings.Compare(a.Label, b.Label); v != 0 {
+			return v
+		}
+		if a.Bounds.Min.Y != b.Bounds.Min.Y {
+			if a.Bounds.Min.Y < b.Bounds.Min.Y {
+				return -1
+			}
+			return 1
+		}
+		if a.Bounds.Min.X != b.Bounds.Min.X {
+			if a.Bounds.Min.X < b.Bounds.Min.X {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.Identity, b.Identity)
+	})
+	return v, ctx.Err()
+}
+
+type switchPlan struct {
+	expect  []Switch
+	indices []int
+	changes []Change
+	resume  bool
+	cursor  int
+}
+
+func planSwitches(a Action, view []Switch, screen image.Rectangle) (*switchPlan, error) {
+	targets, err := goals(a.Text)
+	if err != nil {
+		return nil, err
+	}
+	p := &switchPlan{expect: slices.Clone(view), resume: a.Op == "adjust"}
+	for _, target := range targets {
+		index := -1
+		for i, v := range view {
+			if strings.EqualFold(target.Label, v.Label) {
+				if index >= 0 {
+					return nil, ErrLabelAmbiguous
+				}
+				index = i
+			}
+		}
+		if index < 0 {
+			return nil, fmt.Errorf("%w: %q", ErrSwitch, target.Label)
+		}
+		v := view[index]
+		if !validLabel(v.Label) {
+			return nil, ErrSwitch
+		}
+		click, err := clickRect(screen, v.Bounds)
+		if err != nil {
+			return nil, ErrSwitch
+		}
+		point := Point(screen, click.X, click.Y)
+		for i, other := range view {
+			if i != index && point.In(other.Bounds) {
+				return nil, ErrLabelAmbiguous
+			}
+		}
+		if v.On == target.On {
+			continue
+		}
+		p.indices = append(p.indices, index)
+		p.changes = append(p.changes, Change{Label: v.Label, On: target.On})
+	}
+	return p, nil
+}
+
+func (p *switchPlan) next(f *Frame) (Action, error) {
+	if p.cursor >= len(p.indices) {
+		return Action{}, ErrInvalid
+	}
+	return clickRect(f.Screen, p.expect[p.indices[p.cursor]].Bounds)
+}
+func (p *switchPlan) check(ctx context.Context, t Target, f *Frame, after bool) error {
+	actual, err := snapshot(ctx, t, f)
+	if err != nil {
+		return err
+	}
+	if after {
+		p.expect[p.indices[p.cursor]].On = p.changes[p.cursor].On
+	}
+	if !slices.Equal(p.expect, actual) {
+		if after {
+			return ErrEffect
+		}
+		return ErrStale
+	}
+	if after {
+		p.cursor++
+	}
+	return nil
+}
+
+// A later proposal cannot undo a verified change, even if it switches
+// from a signed state to an ordinary click. Coordinates are an additional
+// reason to stop, never sufficient authority to change a control.
+func (r *run) alreadyChanged(s Switch) bool {
+	for _, old := range r.verified {
+		if old.Bounds == s.Bounds || (old.Identity != "" && old.Identity == s.Identity && strings.EqualFold(old.Label, s.Label)) {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *run) preventReversal(a Action) error {
+	if a.Op != "click" && a.Op != "double" {
+		return nil
+	}
+	p := Point(r.frame.Screen, a.X, a.Y)
+	for _, old := range r.verified {
+		if p.In(old.Bounds) {
+			return ErrCycle
+		}
+	}
+	// A visual model can miss the first checkmark and click the same
+	// location on the changed screen. Inspect only a repeat candidate.
+	reader, ok := r.target.(SwitchReader)
+	if !ok {
+		return nil
+	}
+	var state []Switch
+	if r.plan != nil {
+		state = r.plan.expect
+	}
+	for _, old := range r.history {
+		if old.Op != "click" && old.Op != "double" {
+			continue
+		}
+		before := Point(r.frame.Screen, old.X, old.Y)
+		old.Op = a.Op
+		if state == nil {
+			if !sameInput(old, a) {
+				continue
+			}
+			t := time.Now()
+			view, err := reader.Switches(r.ctx, r.frame)
+			r.planningTime(t)
+			if err != nil {
+				return err
+			}
+			state = view
+		}
+		for _, s := range state {
+			if p.In(s.Bounds) && before.In(s.Bounds) {
+				return ErrCycle
+			}
+		}
+	}
+	return nil
+}

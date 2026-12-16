@@ -99,6 +99,11 @@ kbd { font:inherit; color:#525f78; background:#eef1f7; border:1px solid #dfe4ee;
 #summary.error { color:#982d37; background:#ffeded; }
 #summary.info,#approval { background:#e9eeff; color:#21376f; }
 #command { margin:7px 0 12px; white-space:pre-wrap; color:#293b70; font:13px/1.45 Consolas,Menlo,monospace; unicode-bidi:isolate; max-height:150px; overflow:auto; }
+#changes { display:grid; gap:3px; margin:8px 0; padding:0; list-style:none; }
+#changes li { display:flex; justify-content:space-between; gap:12px; align-items:baseline; padding:4px 8px; font-size:13px; border-radius:6px; }
+#changes li[aria-current] { background:#6079d329; box-shadow:inset 3px 0 #6279d3; }
+#changes li bdi { min-width:0; white-space:pre-wrap; }
+#changes li strong { flex:none; }
 #approval .buttons { margin:0; }
 #heading { overflow-wrap:anywhere; }
 #approval .buttons button { flex:1; font-size:13px; }

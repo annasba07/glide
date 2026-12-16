@@ -106,9 +106,9 @@ func TestHostedVision(t *testing.T) {
 					}
 					prompt = parts[1].Text
 					answer = `event: content_block_delta
-data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"click 33 "}}
+data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"{\"op\":\"click\",\"x\":33,\"y\":"}}
 
-data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"44"}}
+data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"44}"}}
 
 data: {"type":"message_stop"}
 `
@@ -124,9 +124,9 @@ data: {"type":"message_stop"}
 						t.Fatal("incorrect completion limit")
 					}
 					prompt = parts[0].Text
-					answer = `data: {"choices":[{"delta":{"content":"click 33 "}}]}
+					answer = `data: {"choices":[{"delta":{"content":"{\"op\":\"click\",\"x\":33,\"y\":"}}]}
 
-data: {"choices":[{"delta":{"content":"44"},"finish_reason":"stop"}]}
+data: {"choices":[{"delta":{"content":"44}"},"finish_reason":"stop"}]}
 
 data: [DONE]
 `

@@ -30,9 +30,8 @@ type chunk struct {
 
 var errStream = errors.New("invalid or incomplete model stream. Try a vision model that supports the selected protocol")
 
-// readCommand accepts a complete newline-delimited action as soon as it
-// arrives, or one final line on an explicit stop. Transport EOF alone is
-// never sufficient to authorise a truncated command.
+// readCommand waits for the provider's explicit stop marker. A newline,
+// valid prefix, truncated response or transport EOF cannot authorize input.
 func readCommand(src io.Reader, kind string) (agent.Action, error) {
 	scan := bufio.NewScanner(io.LimitReader(src, 2<<20))
 	scan.Buffer(make([]byte, 4096), 128<<10)
@@ -44,7 +43,7 @@ func readCommand(src io.Reader, kind string) (agent.Action, error) {
 		}
 		b = bytes.TrimSpace(bytes.TrimPrefix(b, []byte("data:")))
 		if bytes.Equal(b, []byte("[DONE]")) && kind != "ollama" && kind != "anthropic" {
-			return agent.Parse(line.String())
+			return agent.ParseProposal(line.String())
 		}
 		var ch chunk
 		if json.Unmarshal(b, &ch) != nil || (len(ch.Error) > 0 && string(ch.Error) != "null") || ch.Type == "error" {
@@ -75,6 +74,9 @@ func readCommand(src io.Reader, kind string) (agent.Action, error) {
 			if len(ch.Choices) == 0 {
 				continue
 			}
+			if len(ch.Choices) != 1 {
+				return agent.Action{}, errStream
+			}
 			c := ch.Choices[0]
 			part = c.Delta.Content
 			if part == "" {
@@ -85,16 +87,12 @@ func readCommand(src io.Reader, kind string) (agent.Action, error) {
 			}
 			done = c.Finish == "stop"
 		}
-		if line.Len() == 0 {
-			part = strings.TrimLeft(part, "\r\n ")
-		}
-		head, _, newline := strings.Cut(part, "\n")
-		if len(head)+line.Len() > agent.MaxLine {
+		if len(part)+line.Len() > agent.MaxLine {
 			return agent.Action{}, agent.ErrInvalid
 		}
-		line.WriteString(head)
-		if newline || done {
-			return agent.Parse(strings.TrimSuffix(line.String(), "\r"))
+		line.WriteString(part)
+		if done {
+			return agent.ParseProposal(line.String())
 		}
 	}
 	return agent.Action{}, errStream

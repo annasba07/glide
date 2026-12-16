@@ -16,13 +16,13 @@ import (
 )
 
 var (
-	trusted                                                 func() bool
-	createApp                                               func(int32) objc.ID
-	axCopy                                                  func(objc.ID, objc.ID, *objc.ID) int32
-	axCopyMany                                              func(objc.ID, objc.ID, uint32, *objc.ID) int32
-	axValue                                                 func(objc.ID, uint32, unsafe.Pointer) bool
-	axType, axNodeType, cfTextType, cfArrayType, cfBoolType func() uintptr
-	cfType                                                  func(objc.ID) uintptr
+	trusted                                                               func() bool
+	createApp                                                             func(int32) objc.ID
+	axCopy                                                                func(objc.ID, objc.ID, *objc.ID) int32
+	axCopyMany                                                            func(objc.ID, objc.ID, uint32, *objc.ID) int32
+	axValue                                                               func(objc.ID, uint32, unsafe.Pointer) bool
+	axType, axNodeType, cfTextType, cfArrayType, cfBoolType, cfNumberType func() uintptr
+	cfType                                                                func(objc.ID) uintptr
 )
 
 var loadAX = sync.OnceValue(func() error {
@@ -37,7 +37,7 @@ var loadAX = sync.OnceValue(func() error {
 		"AXIsProcessTrusted": &trusted, "AXUIElementCreateApplication": &createApp,
 		"AXUIElementCopyAttributeValue": &axCopy, "AXUIElementCopyMultipleAttributeValues": &axCopyMany,
 		"AXValueGetValue": &axValue, "AXValueGetTypeID": &axType, "AXUIElementGetTypeID": &axNodeType,
-		"CFGetTypeID": &cfType, "CFStringGetTypeID": &cfTextType, "CFArrayGetTypeID": &cfArrayType, "CFBooleanGetTypeID": &cfBoolType,
+		"CFGetTypeID": &cfType, "CFStringGetTypeID": &cfTextType, "CFArrayGetTypeID": &cfArrayType, "CFBooleanGetTypeID": &cfBoolType, "CFNumberGetTypeID": &cfNumberType,
 	})
 })
 
@@ -71,7 +71,52 @@ func axBounds(values objc.ID, at int) image.Rectangle {
 
 var errAccessibility = errors.New("could not uniquely read controls in this window. Use a visual request instead")
 
+func (w *Window) switches(ctx context.Context, area image.Rectangle) ([]agent.Switch, error) {
+	var out []agent.Switch
+	_, err := w.inspect(ctx, area, "", &out)
+	return out, err
+}
+
+// AXValue can contain user text. Request it only on a control whose
+// non-sensitive role was established in a separate metadata query.
+func axSwitch(node, info objc.ID, area image.Rectangle, out *[]agent.Switch) error {
+	role := nsString(valueAt(info, 8, cfTextType()))
+	if role != "AXCheckBox" && role != "AXSwitch" && !(role == "AXButton" && nsString(valueAt(info, 5, cfTextType())) == "AXSwitch") {
+		return nil
+	}
+	bounds := axBounds(info, 2)
+	enabled := valueAt(info, 4, cfBoolType())
+	if bounds.Empty() || !bounds.In(area) || enabled == 0 || !objc.Send[bool](enabled, sel("boolValue")) {
+		return nil
+	}
+	if len(*out) >= 128 {
+		return agent.ErrSwitch
+	}
+	var value objc.ID
+	if axCopy(node, axString("AXValue"), &value) != 0 || value == 0 {
+		return agent.ErrSwitch
+	}
+	defer cfRelease(value)
+	if cfType(value) != cfBoolType() && cfType(value) != cfNumberType() {
+		return agent.ErrSwitch
+	}
+	state := objc.Send[float64](value, sel("doubleValue"))
+	if state != 0 && state != 1 {
+		return agent.ErrSwitch
+	}
+	title := strings.TrimSpace(nsString(valueAt(info, 0, cfTextType())))
+	if title == "" {
+		title = strings.TrimSpace(nsString(valueAt(info, 1, cfTextType())))
+	}
+	id := nsString(valueAt(info, 9, cfTextType()))
+	*out = append(*out, agent.Switch{Label: title, Bounds: bounds, Identity: id, On: state == 1})
+	return nil
+}
+
 func (w *Window) findLabel(ctx context.Context, area image.Rectangle, label string) (image.Rectangle, error) {
+	return w.inspect(ctx, area, label, nil)
+}
+func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string, out *[]agent.Switch) (image.Rectangle, error) {
 	if err := loadAX(); err != nil {
 		return image.Rectangle{}, err
 	}
@@ -124,9 +169,12 @@ func (w *Window) findLabel(ctx context.Context, area image.Rectangle, label stri
 	if root == 0 {
 		return image.Rectangle{}, errAccessibility
 	}
-	// Request metadata in one call per node. Never request AXValue (which
-	// may contain user input) or invoke an accessibility action.
+	// Request metadata in one call per node. Never invoke AX actions.
 	keys := axList("AXTitle", "AXDescription", "AXPosition", "AXSize", "AXEnabled", "AXSubrole", "AXVisibleChildren", "AXChildren")
+	if out != nil {
+		keys.Send(sel("addObject:"), axString("AXRole"))
+		keys.Send(sel("addObject:"), axString("AXIdentifier"))
+	}
 	budget := 512
 	var found image.Rectangle
 	var scan func(objc.ID, int) error
@@ -146,7 +194,11 @@ func (w *Window) findLabel(ctx context.Context, area image.Rectangle, label stri
 		if nsString(valueAt(info, 5, cfTextType())) == "AXSecureTextField" {
 			return nil
 		}
-		if depth > 0 && (strings.EqualFold(label, nsString(valueAt(info, 0, cfTextType()))) || strings.EqualFold(label, nsString(valueAt(info, 1, cfTextType())))) {
+		if depth > 0 && out != nil {
+			if err := axSwitch(node, info, area, out); err != nil {
+				return err
+			}
+		} else if depth > 0 && (strings.EqualFold(label, nsString(valueAt(info, 0, cfTextType()))) || strings.EqualFold(label, nsString(valueAt(info, 1, cfTextType())))) {
 			r := axBounds(info, 2)
 			enabled := valueAt(info, 4, cfBoolType())
 			if !r.Empty() && r.In(area) && (enabled == 0 || objc.Send[bool](enabled, sel("boolValue"))) {
@@ -184,7 +236,7 @@ func (w *Window) findLabel(ctx context.Context, area image.Rectangle, label stri
 	if b, err := w.bounds(); err != nil || b != area {
 		return image.Rectangle{}, agent.ErrStale
 	}
-	if found.Empty() {
+	if out == nil && found.Empty() {
 		return image.Rectangle{}, agent.ErrLabelMissing
 	}
 	return found, nil

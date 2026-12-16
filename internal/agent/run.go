@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 )
 
 type Mode string
 
 const (
+	Ask    Mode = "ask"
 	Guide  Mode = "guide"
 	Review Mode = "review"
 	Assist Mode = "assist"
@@ -19,7 +21,7 @@ var (
 	ErrStale      = errors.New("the window changed after capture. Check it and run again")
 	ErrRejected   = errors.New("action declined")
 	ErrNoProgress = errors.New("same action on an unchanged window. Stopped to avoid repeating it")
-	ErrCycle      = errors.New("this action was already tried on the same view. Check the result before continuing")
+	ErrCycle      = errors.New("this could repeat an action or reverse a switch change. Check the result before continuing")
 	ErrLimit      = errors.New("step limit reached. Check the window before continuing")
 	ErrNoPlanner  = errors.New("choose a vision model, or try a local command like “scroll down”")
 )
@@ -31,10 +33,13 @@ type Target interface {
 }
 
 type Request struct {
-	Task      string
-	Frame     *Frame
-	History   []Action
-	Unchanged bool
+	Task             string
+	Frame            *Frame
+	History          []Action
+	Unchanged        bool
+	ReadOnly         bool
+	Replanned        bool
+	SwitchesVerified bool
 }
 
 type Planner interface {
@@ -42,9 +47,10 @@ type Planner interface {
 }
 
 type Options struct {
-	Mode  Mode
-	Steps int
-	Edge  int
+	Mode   Mode
+	Steps  int
+	Edge   int
+	Replan bool
 }
 
 func (o *Options) defaults() error {
@@ -57,20 +63,25 @@ func (o *Options) defaults() error {
 	if o.Edge == 0 {
 		o.Edge = DefaultEdge
 	}
-	if (o.Mode != Guide && o.Mode != Review && o.Mode != Assist) || o.Steps < 1 || o.Steps > 30 || o.Edge < 640 || o.Edge > 2048 {
+	if (o.Mode != Ask && o.Mode != Guide && o.Mode != Review && o.Mode != Assist) || o.Steps < 1 || o.Steps > 30 || o.Edge < 640 || o.Edge > 2048 {
 		return errors.New("invalid mode, step limit or image size")
 	}
 	return nil
 }
 
 type Event struct {
-	Stage      string  `json:"stage"`
-	Step       int     `json:"step"`
-	LocalSteps int     `json:"localSteps,omitempty"`
-	Label      string  `json:"label,omitempty"`
-	Frame      *Frame  `json:"-"`
-	Action     *Action `json:"action,omitempty"`
-	Stats      Stats   `json:"stats"`
+	Stage      string   `json:"stage"`
+	Step       int      `json:"step"`
+	LocalSteps int      `json:"localSteps,omitempty"`
+	Label      string   `json:"label,omitempty"`
+	Source     string   `json:"source,omitempty"`
+	Changes    []Change `json:"changes,omitempty"`
+	Index      int      `json:"index,omitempty"`
+	Scope      bool     `json:"scope,omitempty"`
+	Continue   bool     `json:"continue,omitempty"`
+	Frame      *Frame   `json:"-"`
+	Action     *Action  `json:"action,omitempty"`
+	Stats      Stats    `json:"stats"`
 }
 
 type Hooks struct {
@@ -84,6 +95,8 @@ type Stats struct {
 	Reused     int   `json:"reused"`
 	Requests   int   `json:"requests"`
 	Applied    int   `json:"applied"`
+	Verified   int   `json:"verified"`
+	Replans    int   `json:"replans"`
 	CaptureMS  int64 `json:"captureMs"`
 	PlanMS     int64 `json:"planMs"`
 	DispatchMS int64 `json:"dispatchMs"`
@@ -102,7 +115,7 @@ func needsApproval(mode Mode, a Action, local bool) bool {
 	if mode != Assist {
 		return true
 	}
-	if a.Op == "scroll" {
+	if local && a.Op == "scroll" {
 		return false
 	}
 	if local && a.Op == "key" {
@@ -125,111 +138,346 @@ func pause(ctx context.Context, duration time.Duration) error {
 	}
 }
 
-// Run plans at most one action per observation. A partial, stale or invalid
-// response cannot enqueue a second action. No goroutine outlives a run here.
+// Commands is shared by preflight and dispatch. Ask treats the entire
+// request as a question, including text that looks like a local command.
+func Commands(task string, mode Mode) ([]Action, error) {
+	if mode == Ask {
+		return nil, nil
+	}
+	return LocalCommands(task)
+}
+
+type run struct {
+	ctx                                 context.Context
+	start                               time.Time
+	target                              Target
+	planner                             Planner
+	task                                string
+	opts                                Options
+	hooks                               Hooks
+	stats                               *Stats
+	commands                            []Action
+	frame                               *Frame
+	history                             []Action
+	verified                            []Switch
+	guard                               progressGuard
+	text                                textCache
+	plan                                *switchPlan
+	step                                int
+	label, source                       string
+	unchanged, replanned                bool
+	completed                           *switchPlan
+	captureTime, dispatchTime, planTime time.Duration
+}
+
+func (r *run) local() bool { return len(r.commands) > 0 }
+func (r *run) emit(stage string, a *Action, scope bool) Event {
+	r.stats.ElapsedMS = time.Since(r.start).Milliseconds()
+	ev := Event{Stage: stage, Step: r.step, LocalSteps: len(r.commands), Frame: r.frame, Stats: *r.stats,
+		Label: r.label, Source: r.source, Scope: scope}
+	if a != nil {
+		copy := *a
+		ev.Action = &copy
+	}
+	if r.plan != nil {
+		ev.Changes = slices.Clone(r.plan.changes)
+		ev.Index = r.plan.cursor + 1
+		ev.Continue = r.plan.resume
+	}
+	if r.hooks.Notify != nil {
+		r.hooks.Notify(ev)
+	}
+	return ev
+}
+func (r *run) notify(stage string, a *Action) { r.emit(stage, a, false) }
+func (r *run) confirm(a *Action, scope bool) error {
+	ev := r.emit("approval", a, scope)
+	if err := r.ctx.Err(); err != nil {
+		return err
+	}
+	if r.hooks.Confirm == nil || !r.hooks.Confirm(r.ctx, ev) {
+		if err := r.ctx.Err(); err != nil {
+			return err
+		}
+		return ErrRejected
+	}
+	return r.ctx.Err()
+}
+
+func (r *run) capture(previous *Frame) (*Frame, error) {
+	if err := r.ctx.Err(); err != nil {
+		return nil, err
+	}
+	t := time.Now()
+	f, err := r.target.Capture(r.ctx, r.opts.Edge)
+	r.captureTime += time.Since(t)
+	r.stats.CaptureMS = r.captureTime.Milliseconds()
+	r.stats.Captures++
+	if err != nil {
+		return nil, err
+	}
+	if f == nil {
+		return nil, errors.New("capture returned no image")
+	}
+	if f.Equal(previous) {
+		r.stats.Reused++
+		return previous, nil
+	}
+	r.text = textCache{}
+	return f, nil
+}
+
+func (r *run) planningTime(t time.Time) {
+	r.planTime += time.Since(t)
+	r.stats.PlanMS = r.planTime.Milliseconds()
+}
+
+// next resolves exactly one candidate on the current observation. A model
+// may describe several end states. Only a local reader can choose a point.
+func (r *run) next() (Action, error) {
+	var a Action
+	var err error
+	r.label, r.source = "", ""
+	for r.plan == nil {
+		if r.local() {
+			a = r.commands[r.step-1]
+		} else {
+			r.notify("planning", nil)
+			r.stats.Requests++
+			t := time.Now()
+			a, err = r.planner.Next(r.ctx, Request{Task: r.task, Frame: r.frame, History: slices.Clone(r.history),
+				Unchanged: r.unchanged, ReadOnly: r.opts.Mode == Ask, Replanned: r.replanned, SwitchesVerified: r.completed != nil})
+			r.planningTime(t)
+			r.replanned = false
+			if err != nil {
+				return Action{}, err
+			}
+			if err := r.ctx.Err(); err != nil {
+				return Action{}, err
+			}
+			if err := a.Validate(); err != nil {
+				return Action{}, err
+			}
+			if r.opts.Mode == Ask && a.Op != "done" && a.Op != "ask" {
+				return Action{}, ErrReadOnly
+			}
+		}
+		switch a.Op {
+		case "label", "locate":
+			r.label = a.Text
+			r.notify("locating", nil)
+			t := time.Now()
+			a, r.source, err = r.text.locate(r.ctx, r.target, r.frame, a.Text, a.Op == "locate")
+			r.planningTime(t)
+			return a, err
+		case "set", "adjust":
+			// Don't accept a second set of changes on the observation
+			// that just satisfied the reviewed switch goal.
+			if r.completed != nil {
+				return Action{}, ErrCycle
+			}
+			r.notify("locating", nil)
+			t := time.Now()
+			state, e := snapshot(r.ctx, r.target, r.frame)
+			if e == nil {
+				r.plan, e = planSwitches(a, state, r.frame.Screen)
+			}
+			r.planningTime(t)
+			if e != nil {
+				return Action{}, e
+			}
+			if !r.local() {
+				for _, i := range r.plan.indices {
+					if r.alreadyChanged(r.plan.expect[i]) {
+						return Action{}, ErrCycle
+					}
+				}
+			}
+			n := len(r.plan.changes)
+			if n == 0 {
+				if a.Op == "adjust" {
+					// Nothing to click. Verify the original image is still
+					// current and spend one step on the follow-up request.
+					if r.step >= r.opts.Steps {
+						return Action{}, ErrLimit
+					}
+					check, err := r.capture(r.frame)
+					if err != nil {
+						return Action{}, err
+					}
+					if check != r.frame {
+						return Action{}, ErrStale
+					}
+					r.completed = r.plan
+					r.plan = nil
+					r.step++
+					continue
+				}
+				r.plan = nil
+				return Action{Op: "done", Text: "The requested switches already match."}, nil
+			}
+			if n > r.opts.Steps-r.step+1 || n > maxLocalSteps {
+				return Action{}, ErrLimit
+			}
+			// A model's interpretation is never the user's authorization. Review
+			// the entire proposed scope before the first of multiple changes.
+			if r.opts.Mode != Guide && !r.local() && (n > 1 || r.plan.resume) {
+				if e := r.confirm(nil, true); e != nil {
+					return Action{}, e
+				}
+			}
+		default:
+			return a, nil
+		}
+	}
+	r.source = "switch"
+	r.label = r.plan.changes[r.plan.cursor].Label
+	return r.plan.next(r.frame)
+}
+
+func (r *run) checkLabel(a Action) error {
+	t := time.Now()
+	defer r.planningTime(t)
+	if r.plan != nil {
+		return r.plan.check(r.ctx, r.target, r.frame, false)
+	}
+	if r.completed != nil {
+		if err := r.completed.check(r.ctx, r.target, r.frame, false); err != nil {
+			return err
+		}
+	}
+	if r.label != "" {
+		again, source, err := r.text.locate(r.ctx, r.target, r.frame, r.label, r.source == "ocr")
+		if err != nil {
+			return err
+		}
+		if again != a || source != r.source {
+			return ErrStale
+		}
+	}
+	return nil
+}
+
+func (r *run) dispatch(a Action) (bool, error) {
+	if a.Op == "wait" {
+		r.notify("waiting", &a)
+		return false, pause(r.ctx, time.Duration(a.Amount)*time.Millisecond)
+	}
+	if r.unchanged && len(r.history) > 0 && r.history[len(r.history)-1] == a {
+		return false, ErrNoProgress
+	}
+	if !r.local() {
+		if r.guard.repeated(r.frame, a) {
+			return false, ErrCycle
+		}
+		if err := r.preventReversal(a); err != nil {
+			return false, err
+		}
+	}
+	if len(r.commands) > 1 || needsApproval(r.opts.Mode, a, r.local()) {
+		if err := r.confirm(&a, false); err != nil {
+			return false, err
+		}
+	}
+	// Never relocate an approved input. A new observation may instead yield
+	// one completely new proposal, subject to a new approval and step budget.
+	// Accessibility providers can be slow. Resolve the approved metadata
+	// again first, then check the pixels immediately before dispatch.
+	if err := r.checkLabel(a); err != nil {
+		return false, err
+	}
+	check, err := r.capture(r.frame)
+	if err != nil {
+		return false, err
+	}
+	if check != r.frame {
+		if r.opts.Replan && !r.local() && r.plan == nil && r.completed == nil && r.stats.Replans == 0 && r.step < r.opts.Steps && check.Screen == r.frame.Screen {
+			r.frame = check
+			r.unchanged = false
+			r.replanned = true
+			r.stats.Replans++
+			r.notify("replan", nil)
+			return true, nil
+		}
+		return false, ErrStale
+	}
+	if err := r.ctx.Err(); err != nil {
+		return false, err
+	}
+	r.notify("acting", &a)
+	if err := r.ctx.Err(); err != nil {
+		return false, err
+	}
+	t := time.Now()
+	err = r.target.Apply(r.ctx, r.frame, a)
+	r.dispatchTime += time.Since(t)
+	r.stats.DispatchMS = r.dispatchTime.Milliseconds()
+	if err != nil {
+		return false, fmt.Errorf("input interrupted: %w", err)
+	}
+	r.completed = nil
+	r.stats.Applied++
+	r.notify("applied", &a)
+	return false, nil
+}
+
+func (r *run) observe(a Action, last bool) error {
+	before, prev := r.frame, r.frame
+	for i, ms := range [...]int{60, 75, 115, 175} {
+		if a.Op != "wait" {
+			if err := pause(r.ctx, time.Duration(ms)*time.Millisecond); err != nil {
+				return err
+			}
+		}
+		f, err := r.capture(prev)
+		if err != nil {
+			return err
+		}
+		r.frame = f
+		if last || a.Op == "wait" || (i > 0 && f == prev && !f.Equal(before)) {
+			break
+		}
+		prev = f
+	}
+	r.unchanged = r.frame.Equal(before)
+	return r.ctx.Err()
+}
+
 func Run(ctx context.Context, target Target, planner Planner, task string, opts Options, hooks Hooks) (res Result, err error) {
 	start := time.Now()
-	stats := &res.Stats
-	defer func() { stats.ElapsedMS = time.Since(start).Milliseconds() }()
+	defer func() { res.Stats.ElapsedMS = time.Since(start).Milliseconds() }()
 	if err := opts.defaults(); err != nil {
 		return res, err
 	}
 	if !CleanText(task, MaxTask) {
 		return res, errors.New("enter a single-line request of up to 2,000 characters")
 	}
-	commands, err := LocalCommands(task)
-	local := len(commands) > 0
+	commands, err := Commands(task, opts.Mode)
 	if err != nil {
 		return res, err
 	}
 	if len(commands) > opts.Steps {
 		return res, errors.New("the local sequence exceeds the step limit")
 	}
-	if !local && planner == nil {
+	if len(commands) == 0 && planner == nil {
 		return res, ErrNoPlanner
 	}
 	if target == nil {
 		return res, errors.New("pick a window first")
 	}
-
-	var frame *Frame
-	var history []Action
-	var guard progressGuard
-	if !local {
-		history = make([]Action, 0, opts.Steps)
-	}
-	emit := func(stage string, step int, a *Action) Event {
-		stats.ElapsedMS = time.Since(start).Milliseconds()
-		event := Event{Stage: stage, Step: step, LocalSteps: len(commands), Frame: frame, Action: a, Stats: *stats}
-		if local && commands[step-1].Op == "label" {
-			event.Label = commands[step-1].Text
-		}
-		if hooks.Notify != nil {
-			hooks.Notify(event)
-		}
-		return event
-	}
-	var captureTime, dispatchTime, planTime time.Duration
-	capture := func(previous *Frame) (*Frame, error) {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		t := time.Now()
-		f, e := target.Capture(ctx, opts.Edge)
-		captureTime += time.Since(t)
-		stats.CaptureMS = captureTime.Milliseconds()
-		stats.Captures++
-		if e != nil {
-			return nil, e
-		}
-		if f == nil {
-			return nil, errors.New("capture returned no image")
-		}
-		if f.Equal(previous) {
-			stats.Reused++
-			return previous, nil
-		}
-		return f, nil
-	}
-	locate := func(label string) (Action, error) {
-		t := time.Now()
-		a, err := clickLabel(ctx, target, frame, label)
-		planTime += time.Since(t)
-		stats.PlanMS = planTime.Milliseconds()
-		return a, err
-	}
-	emit("capture", 1, nil)
-	frame, err = capture(nil)
+	r := run{ctx: ctx, start: start, target: target, planner: planner, task: task, opts: opts, hooks: hooks, stats: &res.Stats, commands: commands, step: 1}
+	r.notify("capture", nil)
+	r.frame, err = r.capture(nil)
 	if err != nil {
 		return res, err
 	}
-	unchanged := false
-	for step := 1; step <= opts.Steps; step++ {
+	for ; r.step <= opts.Steps; r.step++ {
 		if err := ctx.Err(); err != nil {
 			return res, err
 		}
-		var a Action
-		var label string
-		if local {
-			a = commands[step-1]
-			if a.Op == "label" {
-				label = a.Text
-				emit("locating", step, nil)
-				a, err = locate(label)
-				if err != nil {
-					return res, err
-				}
-			}
-		} else {
-			emit("planning", step, nil)
-			t := time.Now()
-			stats.Requests++
-			a, err = planner.Next(ctx, Request{Task: task, Frame: frame, History: history, Unchanged: unchanged})
-			planTime += time.Since(t)
-			stats.PlanMS = planTime.Milliseconds()
-			if err != nil {
-				return res, err
-			}
+		a, e := r.next()
+		if e != nil {
+			return res, e
 		}
 		if err := ctx.Err(); err != nil {
 			return res, err
@@ -238,112 +486,73 @@ func Run(ctx context.Context, target Target, planner Planner, task string, opts 
 			return res, err
 		}
 		if a.Op == "done" || a.Op == "ask" {
-			emit(a.Op, step, &a)
+			r.notify(a.Op, &a)
 			res.State, res.Message = a.Op, a.Text
 			return res, nil
 		}
+		if opts.Mode == Ask {
+			return res, ErrReadOnly
+		}
+		if !a.Pointer() && a.Op != "type" && a.Op != "key" && a.Op != "wait" {
+			return res, ErrInvalid
+		}
 		if opts.Mode == Guide {
-			emit("suggested", step, &a)
+			r.notify("suggested", &a)
 			res.State, res.Message = "suggested", a.String()
 			return res, nil
 		}
-		if a.Op == "wait" {
-			emit("waiting", step, &a)
-			if err = pause(ctx, time.Duration(a.Amount)*time.Millisecond); err != nil {
-				return res, err
-			}
-		} else {
-			if unchanged && len(history) > 0 && history[len(history)-1] == a {
-				return res, ErrNoProgress
-			}
-			// A toggle can change after every click while returning to an
-			// earlier view. Do not repeat that cycle, even across a wait.
-			if !local && guard.repeated(frame, a) {
-				return res, ErrCycle
-			}
-			// Compound requests always require review, even for navigation.
-			if len(commands) > 1 || needsApproval(opts.Mode, a, local) {
-				ev := emit("approval", step, &a)
-				if hooks.Confirm == nil || !hooks.Confirm(ctx, ev) {
-					if ctx.Err() != nil {
-						return res, ctx.Err()
-					}
-					return res, ErrRejected
-				}
-			}
-			if label != "" {
-				// A provider can change an accessibility tree with no visual
-				// update. Never substitute a new point for the approved click.
-				again, e := locate(label)
-				if e != nil {
-					return res, e
-				}
-				if again != a {
-					return res, ErrStale
-				}
-			}
-			check, e := capture(frame)
-			if e != nil {
-				return res, e
-			}
-			if check != frame {
-				return res, ErrStale
-			}
-			if err := ctx.Err(); err != nil {
-				return res, err
-			}
-			emit("acting", step, &a)
-			if err := ctx.Err(); err != nil {
-				return res, err
-			}
+		retry, e := r.dispatch(a)
+		if e != nil {
+			return res, e
+		}
+		if retry {
+			continue
+		}
+		if !r.local() {
+			r.history = append(r.history, a)
+		}
+		final := r.local() && r.plan == nil && r.step == len(commands)
+		if err := r.observe(a, final); err != nil {
+			return res, err
+		}
+		if r.plan != nil {
+			r.notify("verifying", &a)
 			t := time.Now()
-			err = target.Apply(ctx, frame, a)
-			dispatchTime += time.Since(t)
-			stats.DispatchMS = dispatchTime.Milliseconds()
-			if err != nil {
-				return res, fmt.Errorf("input interrupted: %w", err)
-			}
-			stats.Applied++
-			emit("applied", step, &a)
-		}
-		if !local {
-			history = append(history, a)
-		}
-		finalLocal := step == len(commands)
-		// Prefer the first stable post-action view. Poll locally with a
-		// deadline. A busy animation cannot create an unbounded queue.
-		before, prev := frame, frame
-		for i, ms := range [...]int{60, 75, 115, 175} {
-			if a.Op != "wait" {
-				if err = pause(ctx, time.Duration(ms)*time.Millisecond); err != nil {
-					return res, err
-				}
-			}
-			f, e := capture(prev)
+			e := r.plan.check(ctx, target, r.frame, true)
+			r.planningTime(t)
 			if e != nil {
 				return res, e
 			}
-			frame = f
-			// Only the last local step can end with a single preview.
-			if finalLocal || a.Op == "wait" || (i > 0 && f == prev && !f.Equal(before)) {
-				break
+			res.Stats.Verified++
+			idx := r.plan.indices[r.plan.cursor-1]
+			r.verified = append(r.verified, r.plan.expect[idx])
+			if r.plan.cursor < len(r.plan.changes) {
+				continue
 			}
-			prev = f
+			if r.plan.resume {
+				r.completed = r.plan
+			}
+			r.plan = nil
+			r.notify("observed", nil)
+			if r.completed != nil {
+				continue
+			}
+			res.State, res.Message = "done", "Verified the requested switch states."
+			return res, nil
 		}
-		unchanged = frame.Equal(before)
-		if finalLocal {
-			emit("observed", step, nil)
+		if final {
+			r.notify("observed", nil)
 			res.State, res.Message = "done", "Local command completed."
-			if step > 1 {
-				res.Message = fmt.Sprintf("%d local commands completed.", step)
+			if r.step > 1 {
+				res.Message = fmt.Sprintf("%d local commands completed.", r.step)
 			}
 			return res, nil
 		}
-		if local && unchanged {
-			emit("observed", step, nil)
+		if r.local() && r.unchanged {
+			r.notify("observed", nil)
 			return res, errors.New("no visible change after the last command. Check the window before continuing")
 		}
 	}
-	emit("observed", opts.Steps, nil)
+	r.notify("observed", nil)
 	return res, ErrLimit
 }
