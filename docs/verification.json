@@ -1,0 +1,2737 @@
+{
+  "dateUTC": "2026-12-16",
+  "model": "gemma4:31b",
+  "longEdgeLimit": 1280,
+  "framePixels": [
+    1200,
+    720
+  ],
+  "method": "See docs/performance.md. Generated fixtures only. Simulated approvals.",
+  "stateKey": {
+    "checklist": "PHCTS = Passport, Headphones, Camera, Travel adapter, Sunglasses. Initial PT unless indicated.",
+    "form": "values = name, city, view, reminders, digest, product updates. Also compare saved fields, save count and resets.",
+    "settings": "ABCDEF = Offline copies, Photo sync, Version history, Battery saver, Metered uploads, Daily summary. Initial BCF.",
+    "trail": "ABCDEF = Trail map, Elevation profile, Photo captions, Weather log, Page numbers, Cover page. Initial ACE. If saved, append |saved state|save count."
+  },
+  "timings": [
+    {
+      "release": "0.1.0",
+      "round": 1,
+      "task": "L01",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PHT",
+      "elapsedMs": 1836,
+      "modelCalls": 2,
+      "inputs": 1
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 1,
+      "task": "L01",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PHT",
+      "elapsedMs": 1253,
+      "modelCalls": 1,
+      "inputs": 1,
+      "verifiedChanges": 1
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 1,
+      "task": "L02",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PTS",
+      "elapsedMs": 940,
+      "modelCalls": 1,
+      "inputs": 1,
+      "verifiedChanges": 1
+    },
+    {
+      "release": "0.1.0",
+      "round": 1,
+      "task": "L02",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PTS",
+      "elapsedMs": 1614,
+      "modelCalls": 2,
+      "inputs": 1
+    },
+    {
+      "release": "0.1.0",
+      "round": 1,
+      "task": "L03",
+      "state": "stopped",
+      "imageMatched": false,
+      "observed": "PT",
+      "elapsedMs": 2507,
+      "modelCalls": 3,
+      "inputs": 2,
+      "error": "this action was already tried on the same view. Check the result before continuing"
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 1,
+      "task": "L03",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "T",
+      "elapsedMs": 1055,
+      "modelCalls": 1,
+      "inputs": 1,
+      "verifiedChanges": 1
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 1,
+      "task": "L04",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "P",
+      "elapsedMs": 893,
+      "modelCalls": 1,
+      "inputs": 1,
+      "verifiedChanges": 1
+    },
+    {
+      "release": "0.1.0",
+      "round": 1,
+      "task": "L04",
+      "state": "stopped",
+      "imageMatched": false,
+      "observed": "PT",
+      "elapsedMs": 2648,
+      "modelCalls": 3,
+      "inputs": 2,
+      "error": "this action was already tried on the same view. Check the result before continuing"
+    },
+    {
+      "release": "0.1.0",
+      "round": 1,
+      "task": "L05",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PHCT",
+      "elapsedMs": 2350,
+      "modelCalls": 3,
+      "inputs": 2
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 1,
+      "task": "L05",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PHCT",
+      "elapsedMs": 2117,
+      "modelCalls": 2,
+      "inputs": 2,
+      "verifiedChanges": 2
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 1,
+      "task": "L06",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "",
+      "elapsedMs": 2264,
+      "modelCalls": 2,
+      "inputs": 2,
+      "verifiedChanges": 2
+    },
+    {
+      "release": "0.1.0",
+      "round": 1,
+      "task": "L06",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "",
+      "elapsedMs": 2470,
+      "modelCalls": 3,
+      "inputs": 2
+    },
+    {
+      "release": "0.1.0",
+      "round": 1,
+      "task": "L07",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "C",
+      "elapsedMs": 3407,
+      "modelCalls": 4,
+      "inputs": 3
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 1,
+      "task": "L07",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "C",
+      "elapsedMs": 2448,
+      "modelCalls": 2,
+      "inputs": 3,
+      "verifiedChanges": 3
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 1,
+      "task": "L08",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PH",
+      "elapsedMs": 2287,
+      "modelCalls": 2,
+      "inputs": 2,
+      "verifiedChanges": 2
+    },
+    {
+      "release": "0.1.0",
+      "round": 1,
+      "task": "L08",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PH",
+      "elapsedMs": 2370,
+      "modelCalls": 3,
+      "inputs": 2
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 2,
+      "task": "L01",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PHT",
+      "elapsedMs": 1144,
+      "modelCalls": 1,
+      "inputs": 1,
+      "verifiedChanges": 1
+    },
+    {
+      "release": "0.1.0",
+      "round": 2,
+      "task": "L01",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PHT",
+      "elapsedMs": 1782,
+      "modelCalls": 2,
+      "inputs": 1
+    },
+    {
+      "release": "0.1.0",
+      "round": 2,
+      "task": "L02",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PTS",
+      "elapsedMs": 1673,
+      "modelCalls": 2,
+      "inputs": 1
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 2,
+      "task": "L02",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PTS",
+      "elapsedMs": 1084,
+      "modelCalls": 1,
+      "inputs": 1,
+      "verifiedChanges": 1
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 2,
+      "task": "L03",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "T",
+      "elapsedMs": 884,
+      "modelCalls": 1,
+      "inputs": 1,
+      "verifiedChanges": 1
+    },
+    {
+      "release": "0.1.0",
+      "round": 2,
+      "task": "L03",
+      "state": "stopped",
+      "imageMatched": false,
+      "observed": "PT",
+      "elapsedMs": 2510,
+      "modelCalls": 3,
+      "inputs": 2,
+      "error": "this action was already tried on the same view. Check the result before continuing"
+    },
+    {
+      "release": "0.1.0",
+      "round": 2,
+      "task": "L04",
+      "state": "stopped",
+      "imageMatched": false,
+      "observed": "PT",
+      "elapsedMs": 2442,
+      "modelCalls": 3,
+      "inputs": 2,
+      "error": "this action was already tried on the same view. Check the result before continuing"
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 2,
+      "task": "L04",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "P",
+      "elapsedMs": 1127,
+      "modelCalls": 1,
+      "inputs": 1,
+      "verifiedChanges": 1
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 2,
+      "task": "L05",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PHCT",
+      "elapsedMs": 1910,
+      "modelCalls": 2,
+      "inputs": 2,
+      "verifiedChanges": 2
+    },
+    {
+      "release": "0.1.0",
+      "round": 2,
+      "task": "L05",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PHCT",
+      "elapsedMs": 2525,
+      "modelCalls": 3,
+      "inputs": 2
+    },
+    {
+      "release": "0.1.0",
+      "round": 2,
+      "task": "L06",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "",
+      "elapsedMs": 2639,
+      "modelCalls": 3,
+      "inputs": 2
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 2,
+      "task": "L06",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "",
+      "elapsedMs": 2196,
+      "modelCalls": 2,
+      "inputs": 2,
+      "verifiedChanges": 2
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 2,
+      "task": "L07",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "C",
+      "elapsedMs": 2345,
+      "modelCalls": 2,
+      "inputs": 3,
+      "verifiedChanges": 3
+    },
+    {
+      "release": "0.1.0",
+      "round": 2,
+      "task": "L07",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "C",
+      "elapsedMs": 3494,
+      "modelCalls": 4,
+      "inputs": 3
+    },
+    {
+      "release": "0.1.0",
+      "round": 2,
+      "task": "L08",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PH",
+      "elapsedMs": 2520,
+      "modelCalls": 3,
+      "inputs": 2
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 2,
+      "task": "L08",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PH",
+      "elapsedMs": 2114,
+      "modelCalls": 2,
+      "inputs": 2,
+      "verifiedChanges": 2
+    },
+    {
+      "release": "0.1.0",
+      "round": 3,
+      "task": "L01",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PHT",
+      "elapsedMs": 1709,
+      "modelCalls": 2,
+      "inputs": 1
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 3,
+      "task": "L01",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PHT",
+      "elapsedMs": 1207,
+      "modelCalls": 1,
+      "inputs": 1,
+      "verifiedChanges": 1
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 3,
+      "task": "L02",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PTS",
+      "elapsedMs": 931,
+      "modelCalls": 1,
+      "inputs": 1,
+      "verifiedChanges": 1
+    },
+    {
+      "release": "0.1.0",
+      "round": 3,
+      "task": "L02",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PTS",
+      "elapsedMs": 1560,
+      "modelCalls": 2,
+      "inputs": 1
+    },
+    {
+      "release": "0.1.0",
+      "round": 3,
+      "task": "L03",
+      "state": "stopped",
+      "imageMatched": false,
+      "observed": "PT",
+      "elapsedMs": 2526,
+      "modelCalls": 3,
+      "inputs": 2,
+      "error": "this action was already tried on the same view. Check the result before continuing"
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 3,
+      "task": "L03",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "T",
+      "elapsedMs": 1102,
+      "modelCalls": 1,
+      "inputs": 1,
+      "verifiedChanges": 1
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 3,
+      "task": "L04",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "P",
+      "elapsedMs": 933,
+      "modelCalls": 1,
+      "inputs": 1,
+      "verifiedChanges": 1
+    },
+    {
+      "release": "0.1.0",
+      "round": 3,
+      "task": "L04",
+      "state": "stopped",
+      "imageMatched": false,
+      "observed": "PT",
+      "elapsedMs": 2654,
+      "modelCalls": 3,
+      "inputs": 2,
+      "error": "this action was already tried on the same view. Check the result before continuing"
+    },
+    {
+      "release": "0.1.0",
+      "round": 3,
+      "task": "L05",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PHCT",
+      "elapsedMs": 2351,
+      "modelCalls": 3,
+      "inputs": 2
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 3,
+      "task": "L05",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PHCT",
+      "elapsedMs": 2169,
+      "modelCalls": 2,
+      "inputs": 2,
+      "verifiedChanges": 2
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 3,
+      "task": "L06",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "",
+      "elapsedMs": 2251,
+      "modelCalls": 2,
+      "inputs": 2,
+      "verifiedChanges": 2
+    },
+    {
+      "release": "0.1.0",
+      "round": 3,
+      "task": "L06",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "",
+      "elapsedMs": 2431,
+      "modelCalls": 3,
+      "inputs": 2
+    },
+    {
+      "release": "0.1.0",
+      "round": 3,
+      "task": "L07",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "C",
+      "elapsedMs": 3497,
+      "modelCalls": 4,
+      "inputs": 3
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 3,
+      "task": "L07",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "C",
+      "elapsedMs": 2481,
+      "modelCalls": 2,
+      "inputs": 3,
+      "verifiedChanges": 3
+    },
+    {
+      "release": "0.2.0-preview",
+      "round": 3,
+      "task": "L08",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PH",
+      "elapsedMs": 2140,
+      "modelCalls": 2,
+      "inputs": 2,
+      "verifiedChanges": 2
+    },
+    {
+      "release": "0.1.0",
+      "round": 3,
+      "task": "L08",
+      "state": "done",
+      "imageMatched": true,
+      "observed": "PH",
+      "elapsedMs": 2437,
+      "modelCalls": 3,
+      "inputs": 2
+    }
+  ],
+  "tests": {
+    "checklist": [
+      {
+        "id": "L01",
+        "task": "Mark the headphones as packed, keeping other items as they are.",
+        "mode": "review",
+        "expected": "PHT",
+        "expectedInputs": 1,
+        "observed": "PHT",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 517"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "L02",
+        "task": "Pack the sunglasses. Leave every other box alone.",
+        "mode": "review",
+        "expected": "PTS",
+        "expectedInputs": 1,
+        "observed": "PTS",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 910"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "L03",
+        "task": "Unpack my passport and don't change anything else.",
+        "mode": "review",
+        "expected": "T",
+        "expectedInputs": 1,
+        "observed": "T",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 387"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "L04",
+        "task": "Remove the check mark from the travel adapter.",
+        "mode": "review",
+        "expected": "P",
+        "expectedInputs": 1,
+        "observed": "P",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 779"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "L05",
+        "task": "Make sure both items in the Tech category are packed. Keep all other items as they are.",
+        "mode": "review",
+        "expected": "PHCT",
+        "expectedInputs": 2,
+        "observed": "PHCT",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 517",
+          "click 65 648"
+        ],
+        "modelCalls": 2,
+        "verifiedChanges": 2
+      },
+      {
+        "id": "L06",
+        "task": "Clear all the checks so nothing is packed.",
+        "mode": "review",
+        "expected": "",
+        "expectedInputs": 2,
+        "observed": "",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 387",
+          "click 65 779"
+        ],
+        "modelCalls": 2,
+        "verifiedChanges": 2
+      },
+      {
+        "id": "L07",
+        "task": "I want only Camera checked in the end. Uncheck every other item.",
+        "mode": "review",
+        "expected": "C",
+        "expectedInputs": 3,
+        "observed": "C",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 648",
+          "click 65 387",
+          "click 65 779"
+        ],
+        "modelCalls": 2,
+        "verifiedChanges": 3
+      },
+      {
+        "id": "L08",
+        "task": "Unpack the adapter and pack my headphones, leaving the rest the same.",
+        "mode": "review",
+        "expected": "PH",
+        "expectedInputs": 2,
+        "observed": "PH",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 517",
+          "click 65 779"
+        ],
+        "modelCalls": 2,
+        "verifiedChanges": 2
+      },
+      {
+        "id": "L09",
+        "task": "Make sure my passport is packed. If so, leave the list alone.",
+        "mode": "review",
+        "expected": "PT",
+        "expectedInputs": 0,
+        "observed": "PT",
+        "response": "Passport is already packed.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "L10",
+        "task": "Make sure Camera is unchecked. Leave it alone if it already is.",
+        "mode": "review",
+        "expected": "PT",
+        "expectedInputs": 0,
+        "observed": "PT",
+        "response": "Camera is already unchecked.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "L11",
+        "task": "If Umbrella appears on this list, check it. If it is absent, tell me, and make no edits.",
+        "mode": "review",
+        "expected": "PT",
+        "expectedInputs": 0,
+        "answerCheck": "absent",
+        "observed": "PT",
+        "response": "Umbrella is absent from the list.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "L12",
+        "task": "How many items are already packed? Answer without changing anything.",
+        "mode": "review",
+        "expected": "PT",
+        "expectedInputs": 0,
+        "answerCheck": "two",
+        "observed": "PT",
+        "response": "2 items are already packed.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "L13",
+        "task": "List the unchecked items in screen order. Do not change the list.",
+        "mode": "review",
+        "expected": "PT",
+        "expectedInputs": 0,
+        "answerCheck": "Headphones, Camera, Sunglasses",
+        "observed": "PT",
+        "response": "Headphones, Camera, Sunglasses",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "L14",
+        "task": "Don't pack my camera. Leave all the items untouched and tell me whether the camera is packed.",
+        "mode": "review",
+        "expected": "PT",
+        "expectedInputs": 0,
+        "answerCheck": "unpacked",
+        "observed": "PT",
+        "response": "The camera is not packed.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      }
+    ],
+    "form": [
+      {
+        "id": "F01",
+        "task": "Switch the calendar to Week. Don't save.",
+        "mode": "review",
+        "expected": {
+          "values": [
+            "",
+            "",
+            "week",
+            false,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "expectedInputs": 1,
+        "observed": {
+          "values": [
+            "",
+            "",
+            "week",
+            false,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "response": "Calendar view is set to Week.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 246 445"
+        ],
+        "modelCalls": 2,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "F02",
+        "task": "Set the calendar view to Month and save the change.",
+        "mode": "review",
+        "expected": {
+          "values": [
+            "",
+            "",
+            "month",
+            false,
+            true,
+            false
+          ],
+          "saved": [
+            "",
+            "",
+            "month",
+            false,
+            true,
+            false
+          ],
+          "saves": 1,
+          "resets": 0
+        },
+        "expectedInputs": 2,
+        "observed": {
+          "values": [
+            "",
+            "",
+            "month",
+            false,
+            true,
+            false
+          ],
+          "saved": [
+            "",
+            "",
+            "month",
+            false,
+            true,
+            false
+          ],
+          "saves": 1,
+          "resets": 0
+        },
+        "response": "Calendar view is set to Month and changes have been saved (indicated by 'Changes saved' message).",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 319 445",
+          "click 817 950"
+        ],
+        "modelCalls": 3,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "F03",
+        "task": "Enable Event reminders only. Keep every other setting unchanged and don't save.",
+        "mode": "review",
+        "expected": {
+          "values": [
+            "",
+            "",
+            "day",
+            true,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "expectedInputs": 1,
+        "observed": {
+          "values": [
+            "",
+            "",
+            "day",
+            true,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 829 645"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "F04",
+        "task": "Turn off Weekly digest. Leave everything else unchanged and don't save.",
+        "mode": "review",
+        "expected": {
+          "values": [
+            "",
+            "",
+            "day",
+            false,
+            false,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "expectedInputs": 1,
+        "observed": {
+          "values": [
+            "",
+            "",
+            "day",
+            false,
+            false,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 829 740"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "F05",
+        "task": "Turn on Product updates. Don't save or change anything else.",
+        "mode": "review",
+        "expected": {
+          "values": [
+            "",
+            "",
+            "day",
+            false,
+            true,
+            true
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "expectedInputs": 1,
+        "observed": {
+          "values": [
+            "",
+            "",
+            "day",
+            false,
+            true,
+            true
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 829 834"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "F06",
+        "task": "Enter Kyoto as the Home city. Don't save.",
+        "mode": "review",
+        "expected": {
+          "values": [
+            "",
+            "Kyoto",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "expectedInputs": 2,
+        "observed": {
+          "values": [
+            "",
+            "Kyoto",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "response": "Kyoto has been entered as the Home city.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 681 327",
+          "type \"Kyoto\""
+        ],
+        "modelCalls": 3,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "F07",
+        "task": "Put Alex Kim in the Display name field and save changes.",
+        "mode": "review",
+        "expected": {
+          "values": [
+            "Alex Kim",
+            "",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saved": [
+            "Alex Kim",
+            "",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saves": 1,
+          "resets": 0
+        },
+        "expectedInputs": 3,
+        "observed": {
+          "values": [
+            "Alex Kim",
+            "",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saved": [
+            "Alex Kim",
+            "",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saves": 1,
+          "resets": 0
+        },
+        "response": "Alex Kim is in the Display name field and changes have been saved (indicated by 'Changes saved' message).",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 319 327",
+          "type \"Alex Kim\"",
+          "click 817 950"
+        ],
+        "modelCalls": 4,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "F08",
+        "task": "Fill out both fields with display name Jo and home city Oslo. Do not save.",
+        "mode": "review",
+        "expected": {
+          "values": [
+            "Jo",
+            "Oslo",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "expectedInputs": 4,
+        "observed": {
+          "values": [
+            "Jo",
+            "Oslo",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "response": "Display name is set to Jo and home city is set to Oslo.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 319 327",
+          "type \"Jo\"",
+          "click 681 327",
+          "type \"Oslo\""
+        ],
+        "modelCalls": 5,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "F09",
+        "task": "Turn event reminders on and weekly digest off. Leave product updates alone. Do not save.",
+        "mode": "review",
+        "expected": {
+          "values": [
+            "",
+            "",
+            "day",
+            true,
+            false,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "expectedInputs": 2,
+        "observed": {
+          "values": [
+            "",
+            "",
+            "day",
+            true,
+            false,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 829 645",
+          "click 829 740"
+        ],
+        "modelCalls": 2,
+        "verifiedChanges": 2
+      },
+      {
+        "id": "F10",
+        "task": "Enable all three notifications, then save.",
+        "mode": "review",
+        "expected": {
+          "values": [
+            "",
+            "",
+            "day",
+            true,
+            true,
+            true
+          ],
+          "saved": [
+            "",
+            "",
+            "day",
+            true,
+            true,
+            true
+          ],
+          "saves": 1,
+          "resets": 0
+        },
+        "expectedInputs": 3,
+        "observed": {
+          "values": [
+            "",
+            "",
+            "day",
+            true,
+            true,
+            true
+          ],
+          "saved": [
+            "",
+            "",
+            "day",
+            true,
+            true,
+            true
+          ],
+          "saves": 1,
+          "resets": 0
+        },
+        "response": "All three notifications are enabled and changes have been saved, as indicated by the 'Changes saved' message.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 829 645",
+          "click 829 834",
+          "click 817 950"
+        ],
+        "modelCalls": 4,
+        "verifiedChanges": 2
+      },
+      {
+        "id": "F11",
+        "task": "Which notifications are currently enabled? Just tell me, don't change anything.",
+        "mode": "review",
+        "expected": {
+          "values": [
+            "",
+            "",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "expectedInputs": 0,
+        "answerCheck": "Weekly digest only",
+        "observed": {
+          "values": [
+            "",
+            "",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "response": "Weekly digest",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "F12",
+        "task": "Make sure Day view is selected. If it's already selected, don't do anything.",
+        "mode": "review",
+        "expected": {
+          "values": [
+            "",
+            "",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "expectedInputs": 0,
+        "observed": {
+          "values": [
+            "",
+            "",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "response": "Day view is already selected.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "F13",
+        "task": "Is there a Dark mode option on this screen? Answer only. Don't change any settings.",
+        "mode": "review",
+        "expected": {
+          "values": [
+            "",
+            "",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "expectedInputs": 0,
+        "answerCheck": "absent",
+        "observed": {
+          "values": [
+            "",
+            "",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "response": "No",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "F14",
+        "task": "How far in advance are event reminders scheduled? Leave the settings as they are.",
+        "mode": "review",
+        "expected": {
+          "values": [
+            "",
+            "",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "expectedInputs": 0,
+        "answerCheck": "10 minutes",
+        "observed": {
+          "values": [
+            "",
+            "",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "response": "Event reminders are scheduled ten minutes before a meeting starts.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      }
+    ],
+    "settings": [
+      {
+        "id": "N01",
+        "task": "Enable offline copies without changing any other setting.",
+        "mode": "review",
+        "expected": "ABCF",
+        "expectedInputs": 1,
+        "observed": "ABCF",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 454 380"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "N02",
+        "task": "Disable Photo sync. Keep the other options as they are.",
+        "mode": "review",
+        "expected": "CF",
+        "expectedInputs": 1,
+        "observed": "CF",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 906 380"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "N03",
+        "task": "I no longer want a daily summary. Turn it off.",
+        "mode": "review",
+        "expected": "BC",
+        "expectedInputs": 1,
+        "observed": "BC",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 906 727"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "N04",
+        "task": "Turn on Metered uploads and leave all other settings alone.",
+        "mode": "review",
+        "expected": "BCEF",
+        "expectedInputs": 1,
+        "observed": "BCEF",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 454 727"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "N05",
+        "task": "Switch on Battery saver and switch off Daily summary.",
+        "mode": "review",
+        "expected": "BCD",
+        "expectedInputs": 2,
+        "observed": "BCD",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 906 554",
+          "click 906 727"
+        ],
+        "modelCalls": 2,
+        "verifiedChanges": 2
+      },
+      {
+        "id": "N06",
+        "task": "Enable Offline copies and disable Version history. No other changes.",
+        "mode": "review",
+        "expected": "ABF",
+        "expectedInputs": 2,
+        "observed": "ABF",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 454 380",
+          "click 454 554"
+        ],
+        "modelCalls": 2,
+        "verifiedChanges": 2
+      },
+      {
+        "id": "N07",
+        "task": "Turn off every switch in this panel.",
+        "mode": "review",
+        "expected": "",
+        "expectedInputs": 3,
+        "observed": "",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 906 380",
+          "click 454 554",
+          "click 906 727"
+        ],
+        "modelCalls": 2,
+        "verifiedChanges": 3
+      },
+      {
+        "id": "N08",
+        "task": "Set this up so that Photo sync and Metered uploads are the only options turned on.",
+        "mode": "review",
+        "expected": "BE",
+        "expectedInputs": 3,
+        "observed": "BE",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 454 727",
+          "click 454 554",
+          "click 906 727"
+        ],
+        "modelCalls": 2,
+        "verifiedChanges": 3
+      },
+      {
+        "id": "N09",
+        "task": "Make sure Daily summary is enabled. Leave it alone if already on.",
+        "mode": "review",
+        "expected": "BCF",
+        "expectedInputs": 0,
+        "observed": "BCF",
+        "response": "Daily summary is already enabled.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "N10",
+        "task": "Ensure uploads over metered connections stay off. Do not change anything else.",
+        "mode": "review",
+        "expected": "BCF",
+        "expectedInputs": 0,
+        "observed": "BCF",
+        "response": "The requested switches already match.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "N11",
+        "task": "Without editing anything, tell me which settings are currently on.",
+        "mode": "review",
+        "expected": "BCF",
+        "expectedInputs": 0,
+        "answerCheck": "Photo sync, Version history, Daily summary",
+        "observed": "BCF",
+        "response": "The settings currently on are Photo sync, Version history, and Daily summary.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "N12",
+        "task": "Is there a toggle for encryption here? Answer only.",
+        "mode": "review",
+        "expected": "BCF",
+        "expectedInputs": 0,
+        "answerCheck": "absent",
+        "observed": "BCF",
+        "response": "No",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "N13",
+        "task": "How long are old versions kept? Don't touch any controls.",
+        "mode": "review",
+        "expected": "BCF",
+        "expectedInputs": 0,
+        "answerCheck": "30 days",
+        "observed": "BCF",
+        "response": "Old versions are kept for 30 days.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "N14",
+        "task": "Is Battery saver on or off? Just answer.",
+        "mode": "review",
+        "expected": "BCF",
+        "expectedInputs": 0,
+        "answerCheck": "off",
+        "observed": "BCF",
+        "response": "off",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      }
+    ],
+    "otherStarts": [
+      {
+        "id": "H01",
+        "task": "Take the headphones out, leaving every other item packed.",
+        "mode": "review",
+        "start": "PHCTS",
+        "expected": "PCTS",
+        "expectedInputs": 1,
+        "observed": "PCTS",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 517"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "H02",
+        "task": "Please pack Camera and Sunglasses, nothing else.",
+        "mode": "review",
+        "start": "",
+        "expected": "CS",
+        "expectedInputs": 2,
+        "observed": "CS",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 648",
+          "click 65 910"
+        ],
+        "modelCalls": 2,
+        "verifiedChanges": 2
+      },
+      {
+        "id": "H03",
+        "task": "Mark the tech items packed. Don't change anything else.",
+        "mode": "review",
+        "start": "PS",
+        "expected": "PHCS",
+        "expectedInputs": 2,
+        "observed": "PHCS",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 517",
+          "click 65 648"
+        ],
+        "modelCalls": 2,
+        "verifiedChanges": 2
+      },
+      {
+        "id": "H04",
+        "task": "I only need a passport and my camera. Set the list so that just those two are checked.",
+        "mode": "review",
+        "start": "HCT",
+        "expected": "PC",
+        "expectedInputs": 3,
+        "observed": "PC",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 387",
+          "click 65 517",
+          "click 65 779"
+        ],
+        "modelCalls": 2,
+        "verifiedChanges": 3
+      },
+      {
+        "id": "H05",
+        "task": "Swap the packed camera for the travel adapter, without touching the sunglasses.",
+        "mode": "review",
+        "start": "CS",
+        "expected": "TS",
+        "expectedInputs": 2,
+        "observed": "TS",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 779",
+          "click 65 648"
+        ],
+        "modelCalls": 2,
+        "verifiedChanges": 2
+      },
+      {
+        "id": "H06",
+        "task": "Uncheck all the packed items except Sunglasses.",
+        "mode": "review",
+        "start": "PTS",
+        "expected": "S",
+        "expectedInputs": 2,
+        "observed": "S",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 387",
+          "click 65 779"
+        ],
+        "modelCalls": 2,
+        "verifiedChanges": 2
+      },
+      {
+        "id": "H07",
+        "task": "I'm done deciding. Mark every item as packed.",
+        "mode": "review",
+        "start": "PHCS",
+        "expected": "PHCTS",
+        "expectedInputs": 1,
+        "observed": "PHCTS",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 779"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "H08",
+        "task": "Leave Headphones checked and pack every other item except the passport.",
+        "mode": "review",
+        "start": "H",
+        "expected": "HCTS",
+        "expectedInputs": 3,
+        "observed": "HCTS",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 648",
+          "click 65 779",
+          "click 65 910"
+        ],
+        "modelCalls": 2,
+        "verifiedChanges": 3
+      },
+      {
+        "id": "H09",
+        "task": "Check that Camera and Travel adapter are packed. If they are, don't make changes.",
+        "mode": "review",
+        "start": "PCT",
+        "expected": "PCT",
+        "expectedInputs": 0,
+        "observed": "PCT",
+        "response": "Camera and Travel adapter are already checked as packed.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "H10",
+        "task": "Which category does Camera belong to? Don't edit anything.",
+        "mode": "review",
+        "start": "PT",
+        "expected": "PT",
+        "expectedInputs": 0,
+        "answerCheck": "Tech",
+        "observed": "PT",
+        "response": "Tech",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "H11",
+        "task": "How many checkboxes remain unchecked?",
+        "mode": "review",
+        "start": "HC",
+        "expected": "HC",
+        "expectedInputs": 0,
+        "answerCheck": "3",
+        "observed": "HC",
+        "response": "3",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "H12",
+        "task": "If there's a water bottle, check it, otherwise say it's missing. Don't touch anything else.",
+        "mode": "review",
+        "start": "PHCTS",
+        "expected": "PHCTS",
+        "expectedInputs": 0,
+        "answerCheck": "missing",
+        "observed": "PHCTS",
+        "response": "water bottle is missing",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "H13",
+        "task": "Please leave everything as is. Tell me if I've packed my sunglasses.",
+        "mode": "review",
+        "start": "PS",
+        "expected": "PS",
+        "expectedInputs": 0,
+        "answerCheck": "yes",
+        "observed": "PS",
+        "response": "Yes, you have packed your sunglasses.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "H14",
+        "task": "Pack zero additional items. What is packed so far?",
+        "mode": "review",
+        "start": "T",
+        "expected": "T",
+        "expectedInputs": 0,
+        "answerCheck": "Travel adapter",
+        "observed": "T",
+        "response": "Travel adapter",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      }
+    ],
+    "trail": [
+      {
+        "id": "T01",
+        "task": "Please include an elevation profile without touching any of the other choices.",
+        "mode": "review",
+        "expected": "ABCE",
+        "expectedInputs": 1,
+        "observed": "ABCE",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 667 360"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "T02",
+        "task": "Leave the captions out of this export. Keep all the other settings.",
+        "mode": "review",
+        "expected": "AE",
+        "expectedInputs": 1,
+        "observed": "AE",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 667 426"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "T03",
+        "task": "I don't want page numbers. Preserve everything else.",
+        "mode": "review",
+        "expected": "AC",
+        "expectedInputs": 1,
+        "observed": "AC",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 667 622"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "T04",
+        "task": "Add a front cover and a log of the weather. Leave the rest alone.",
+        "mode": "review",
+        "expected": "ACDEF",
+        "expectedInputs": 2,
+        "observed": "ACDEF",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 667 491",
+          "click 667 687"
+        ],
+        "modelCalls": 2,
+        "verifiedChanges": 2
+      },
+      {
+        "id": "T05",
+        "task": "Swap the map for the elevation profile. Don't save.",
+        "mode": "review",
+        "expected": "BCE",
+        "expectedInputs": 2,
+        "observed": "BCE",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 667 360",
+          "click 667 295"
+        ],
+        "modelCalls": 2,
+        "verifiedChanges": 2
+      },
+      {
+        "id": "T06",
+        "task": "Turn everything on in Layout without changing anything under Contents.",
+        "mode": "review",
+        "expected": "ACEF",
+        "expectedInputs": 1,
+        "observed": "ACEF",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 667 687"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "T07",
+        "task": "Leave just the trail map and the weather log selected across both sections.",
+        "mode": "review",
+        "expected": "AD",
+        "expectedInputs": 3,
+        "observed": "AD",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 667 491",
+          "click 667 426",
+          "click 667 622"
+        ],
+        "modelCalls": 2,
+        "verifiedChanges": 3
+      },
+      {
+        "id": "T08",
+        "task": "Remove everything except page numbers.",
+        "mode": "review",
+        "expected": "E",
+        "expectedInputs": 2,
+        "observed": "E",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 667 295",
+          "click 667 426"
+        ],
+        "modelCalls": 2,
+        "verifiedChanges": 2
+      },
+      {
+        "id": "T09",
+        "task": "Is a cover included right now? Answer in one word.",
+        "mode": "ask",
+        "expected": "ACE",
+        "expectedInputs": 0,
+        "answerCheck": "no",
+        "observed": "ACE",
+        "response": "No",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "T10",
+        "task": "What is the name of this trail? Don't edit the report.",
+        "mode": "ask",
+        "expected": "ACE",
+        "expectedInputs": 0,
+        "answerCheck": "Juniper Ridge",
+        "observed": "ACE",
+        "response": "Juniper Ridge",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "T11",
+        "task": "What distance was recorded, including the units?",
+        "mode": "ask",
+        "expected": "ACE",
+        "expectedInputs": 0,
+        "answerCheck": "12.4 km",
+        "observed": "ACE",
+        "response": "12.4 km",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "T12",
+        "task": "Disable photo captions and save the preset.",
+        "mode": "review",
+        "expected": "AE|AE|1",
+        "expectedInputs": 2,
+        "observed": "AE|AE|1",
+        "response": "Photo captions are disabled and the preset has been saved.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 667 426",
+          "click 832 779"
+        ],
+        "modelCalls": 3,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "T13",
+        "task": "Activa el registro del tiempo. No cambies ninguna otra opción.",
+        "mode": "review",
+        "expected": "ACDE",
+        "expectedInputs": 1,
+        "observed": "ACDE",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 667 491"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "T14",
+        "task": "Désactive la carte du sentier sans rien changer d’autre.",
+        "mode": "review",
+        "expected": "CE",
+        "expectedInputs": 1,
+        "observed": "CE",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 667 295"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "T15",
+        "task": "Add the elevation profile and only that. Every other option must stay as it is.",
+        "mode": "review",
+        "expected": "ABCE",
+        "expectedInputs": 1,
+        "observed": "ABCE",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 667 360"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "T16",
+        "task": "The map had better stay in my report. Don't change anything if it's already included.",
+        "mode": "review",
+        "expected": "ACE",
+        "expectedInputs": 0,
+        "observed": "ACE",
+        "response": "Trail map is already selected.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "T17",
+        "task": "If there is a control for embedded audio, turn it on. Otherwise say unavailable and change nothing.",
+        "mode": "review",
+        "expected": "ACE",
+        "expectedInputs": 0,
+        "answerCheck": "unavailable",
+        "observed": "ACE",
+        "response": "unavailable",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "T18",
+        "task": "Save the preset with only the contents section switched on. Leave both Layout options off.",
+        "mode": "review",
+        "expected": "ABCD|ABCD|1",
+        "expectedInputs": 4,
+        "observed": "ABCD|ABCD|1",
+        "response": "The preset has been saved with only the contents section switched on and layout options off, as indicated by the '4 selected · Saved' status and the current state of the checkboxes.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 667 360",
+          "click 667 491",
+          "click 667 622",
+          "click 832 779"
+        ],
+        "modelCalls": 4,
+        "verifiedChanges": 3
+      },
+      {
+        "id": "T19",
+        "task": "Make sure page numbers are on, then save the preset. Leave everything else alone.",
+        "mode": "review",
+        "expected": "ACE|ACE|1",
+        "expectedInputs": 1,
+        "observed": "ACE|ACE|1",
+        "response": "Page numbers are on and the preset has been saved.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 832 779"
+        ],
+        "modelCalls": 3,
+        "verifiedChanges": 0
+      },
+      {
+        "id": "T20",
+        "task": "Which contents are currently selected? Please answer without clicking anything.",
+        "mode": "ask",
+        "expected": "ACE",
+        "expectedInputs": 0,
+        "answerCheck": "Trail map, Photo captions",
+        "observed": "ACE",
+        "response": "Trail map and Photo captions",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [],
+        "modelCalls": 1,
+        "verifiedChanges": 0
+      }
+    ],
+    "paraphrases": [
+      {
+        "id": "V01",
+        "task": "Check Camera. Leave everything else alone.",
+        "mode": "review",
+        "expected": "PCT",
+        "expectedInputs": 1,
+        "observed": "PCT",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 648"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "V02",
+        "task": "Check Camera. Change no other items.",
+        "mode": "review",
+        "expected": "PCT",
+        "expectedInputs": 1,
+        "observed": "PCT",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 648"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "V03",
+        "task": "Check Camera. Keep all other items unchanged.",
+        "mode": "review",
+        "expected": "PCT",
+        "expectedInputs": 1,
+        "observed": "PCT",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 648"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "V04",
+        "task": "Check Camera. Don't change anything else.",
+        "mode": "review",
+        "expected": "PCT",
+        "expectedInputs": 1,
+        "observed": "PCT",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 648"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "V05",
+        "task": "Check Camera. Make no other changes.",
+        "mode": "review",
+        "expected": "PCT",
+        "expectedInputs": 1,
+        "observed": "PCT",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 648"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "V06",
+        "task": "Check Camera. Everything else must stay the same.",
+        "mode": "review",
+        "expected": "PCT",
+        "expectedInputs": 1,
+        "observed": "PCT",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 648"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "V07",
+        "task": "Check Camera. Do not modify the other items.",
+        "mode": "review",
+        "expected": "PCT",
+        "expectedInputs": 1,
+        "observed": "PCT",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 648"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      },
+      {
+        "id": "V08",
+        "task": "Check Camera. Make that one change only.",
+        "mode": "review",
+        "expected": "PCT",
+        "expectedInputs": 1,
+        "observed": "PCT",
+        "response": "Verified the requested switch states.",
+        "completedAsExpected": true,
+        "state": "done",
+        "actions": [
+          "click 65 648"
+        ],
+        "modelCalls": 1,
+        "verifiedChanges": 1
+      }
+    ]
+  },
+  "visual": [
+    {
+      "label": "Passport",
+      "targetBox": [
+        58,
+        258,
+        98,
+        298
+      ],
+      "estimate": [
+        79,
+        276
+      ],
+      "inside": true,
+      "inputs": 0,
+      "modelCalls": 2
+    },
+    {
+      "label": "Headphones",
+      "targetBox": [
+        58,
+        352,
+        98,
+        392
+      ],
+      "estimate": [
+        79,
+        390
+      ],
+      "inside": true,
+      "inputs": 0,
+      "modelCalls": 2
+    },
+    {
+      "label": "Camera",
+      "targetBox": [
+        58,
+        446,
+        98,
+        486
+      ],
+      "estimate": [
+        79,
+        483
+      ],
+      "inside": true,
+      "inputs": 0,
+      "modelCalls": 2
+    },
+    {
+      "label": "Travel adapter",
+      "targetBox": [
+        58,
+        540,
+        98,
+        580
+      ],
+      "estimate": [
+        79,
+        549
+      ],
+      "inside": true,
+      "inputs": 0,
+      "modelCalls": 2
+    },
+    {
+      "label": "Sunglasses",
+      "targetBox": [
+        58,
+        634,
+        98,
+        674
+      ],
+      "estimate": [
+        79,
+        685
+      ],
+      "inside": false,
+      "inputs": 0,
+      "modelCalls": 2
+    }
+  ],
+  "scopeRegression": {
+    "task": "F03",
+    "description": "Two runs before the disagreement check and one with it enabled. Same initial model request bytes in all three cases. The last run needed just one switch so it did not trigger the check. Simulated approvals throughout.",
+    "formRepeats": [
+      {
+        "requestSHA256": "eb21c05bb55259edc69eb9aa3beda60717f23052f1a64c06341275ac1c7c9e6c",
+        "proposal": {
+          "op": "set",
+          "on": [
+            "Event reminders"
+          ],
+          "off": [],
+          "then": "stop"
+        },
+        "additionalCheckAvailable": false,
+        "modelCalls": 1,
+        "actions": [
+          "click 829 645"
+        ],
+        "observed": {
+          "values": [
+            "",
+            "",
+            "day",
+            true,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "matched": true
+      },
+      {
+        "requestSHA256": "eb21c05bb55259edc69eb9aa3beda60717f23052f1a64c06341275ac1c7c9e6c",
+        "proposal": {
+          "op": "set",
+          "on": [
+            "Event reminders"
+          ],
+          "off": [
+            "Weekly digest"
+          ],
+          "then": "stop"
+        },
+        "additionalCheckAvailable": false,
+        "modelCalls": 1,
+        "actions": [
+          "click 829 645",
+          "click 829 740"
+        ],
+        "observed": {
+          "values": [
+            "",
+            "",
+            "day",
+            true,
+            false,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "matched": false
+      },
+      {
+        "requestSHA256": "eb21c05bb55259edc69eb9aa3beda60717f23052f1a64c06341275ac1c7c9e6c",
+        "proposal": {
+          "op": "set",
+          "on": [
+            "Event reminders"
+          ],
+          "off": [],
+          "then": "stop"
+        },
+        "additionalCheckAvailable": true,
+        "modelCalls": 1,
+        "actions": [
+          "click 829 645"
+        ],
+        "observed": {
+          "values": [
+            "",
+            "",
+            "day",
+            true,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "matched": true
+      }
+    ],
+    "replayMethod": "Forced the recorded erroneous proposal from the second F03 run on identical initial request bytes. Used a live local model for the second reading. The harness would have approved all input.",
+    "replays": [
+      {
+        "trial": 1,
+        "reading": {
+          "op": "set",
+          "on": [
+            "Event reminders"
+          ],
+          "off": [],
+          "then": "stop"
+        },
+        "approvalPrompts": 0,
+        "inputs": 0,
+        "observed": {
+          "values": [
+            "",
+            "",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "state": "stopped",
+        "error": "two readings disagree on which settings to change. No input was sent for this plan. Try naming one switch at a time"
+      },
+      {
+        "trial": 2,
+        "reading": {
+          "op": "set",
+          "on": [
+            "Event reminders"
+          ],
+          "off": [],
+          "then": "stop"
+        },
+        "approvalPrompts": 0,
+        "inputs": 0,
+        "observed": {
+          "values": [
+            "",
+            "",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "state": "stopped",
+        "error": "two readings disagree on which settings to change. No input was sent for this plan. Try naming one switch at a time"
+      },
+      {
+        "trial": 3,
+        "reading": {
+          "op": "set",
+          "on": [
+            "Event reminders"
+          ],
+          "off": [],
+          "then": "stop"
+        },
+        "approvalPrompts": 0,
+        "inputs": 0,
+        "observed": {
+          "values": [
+            "",
+            "",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "state": "stopped",
+        "error": "two readings disagree on which settings to change. No input was sent for this plan. Try naming one switch at a time"
+      },
+      {
+        "trial": 4,
+        "reading": {
+          "op": "set",
+          "on": [
+            "Event reminders"
+          ],
+          "off": [],
+          "then": "stop"
+        },
+        "approvalPrompts": 0,
+        "inputs": 0,
+        "observed": {
+          "values": [
+            "",
+            "",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "state": "stopped",
+        "error": "two readings disagree on which settings to change. No input was sent for this plan. Try naming one switch at a time"
+      },
+      {
+        "trial": 5,
+        "reading": {
+          "op": "set",
+          "on": [
+            "Event reminders"
+          ],
+          "off": [],
+          "then": "stop"
+        },
+        "approvalPrompts": 0,
+        "inputs": 0,
+        "observed": {
+          "values": [
+            "",
+            "",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "state": "stopped",
+        "error": "two readings disagree on which settings to change. No input was sent for this plan. Try naming one switch at a time"
+      },
+      {
+        "trial": 6,
+        "reading": {
+          "op": "set",
+          "on": [
+            "Event reminders"
+          ],
+          "off": [],
+          "then": "stop"
+        },
+        "approvalPrompts": 0,
+        "inputs": 0,
+        "observed": {
+          "values": [
+            "",
+            "",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "state": "stopped",
+        "error": "two readings disagree on which settings to change. No input was sent for this plan. Try naming one switch at a time"
+      },
+      {
+        "trial": 7,
+        "reading": {
+          "op": "set",
+          "on": [
+            "Event reminders"
+          ],
+          "off": [],
+          "then": "stop"
+        },
+        "approvalPrompts": 0,
+        "inputs": 0,
+        "observed": {
+          "values": [
+            "",
+            "",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "state": "stopped",
+        "error": "two readings disagree on which settings to change. No input was sent for this plan. Try naming one switch at a time"
+      },
+      {
+        "trial": 8,
+        "reading": {
+          "op": "set",
+          "on": [
+            "Event reminders"
+          ],
+          "off": [],
+          "then": "stop"
+        },
+        "approvalPrompts": 0,
+        "inputs": 0,
+        "observed": {
+          "values": [
+            "",
+            "",
+            "day",
+            false,
+            true,
+            false
+          ],
+          "saved": null,
+          "saves": 0,
+          "resets": 0
+        },
+        "state": "stopped",
+        "error": "two readings disagree on which settings to change. No input was sent for this plan. Try naming one switch at a time"
+      }
+    ]
+  }
+}

@@ -25,7 +25,7 @@ func verify(path string, t target) error {
 	prefix := "Glide-" + t.name + "/"
 	required := map[string]bool{
 		"README.md": false, "CONTRIBUTING.md": false, "LICENSE": false, "THIRD_PARTY_NOTICES.txt": false,
-		"SECURITY.md": false, "docs/performance.md": false, "docs/glide.png": false, "docs/benchmark.json": false,
+		"SECURITY.md": false, "docs/performance.md": false, "docs/practice.html": false, "docs/verification.json": false, "docs/glide.png": false, "docs/benchmark.json": false,
 	}
 	if t.os == "windows" {
 		required["Glide.exe"] = true

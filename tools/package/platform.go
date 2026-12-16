@@ -24,7 +24,10 @@ func resources(arch string) error {
 		DPIAwareness: winres.DPIPerMonitorV2, Compatibility: winres.Win10AndAbove,
 		ExecutionLevel: winres.AsInvoker, LongPathAware: true, UseCommonControlsV6: true,
 	})
-	v := [4]uint16{0, 1, 0, 0}
+	var v [4]uint16
+	if _, err := fmt.Sscanf(release, "%d.%d.%d", &v[0], &v[1], &v[2]); err != nil {
+		return fmt.Errorf("release version: %w", err)
+	}
 	vi := version.Info{FileVersion: v, ProductVersion: v}
 	for key, value := range map[string]string{
 		version.ProductName: "Glide", version.ProductVersion: release, version.FileVersion: release,
@@ -53,7 +56,7 @@ const plist = `<?xml version="1.0" encoding="UTF-8"?>
 <key>CFBundleExecutable</key><string>Glide</string>
 <key>CFBundleIconFile</key><string>Glide.icns</string>
 <key>CFBundleShortVersionString</key><string>%s</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleVersion</key><string>%[1]s</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>

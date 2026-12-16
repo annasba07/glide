@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Trail journal · Glide practice</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#203730;background:#f4f5ef;font:16px/1.4 system-ui,sans-serif}
+header,main,footer{width:min(980px,92%);margin:auto}
+header,footer,.actions,.row{display:flex;align-items:center;gap:12px}
+header{justify-content:space-between;height:78px}
+.brand{display:flex;align-items:center;gap:9px;font-size:20px;font-weight:670;letter-spacing:-.65px}
+small,footer{font-size:14px;color:#54665f}
+main{display:grid;grid-template-columns:41% 1fr;background:#fff;border:1px solid #d5ddd6;border-radius:22px;box-shadow:0 9px 36px #20373009;overflow:hidden}
+aside{display:flex;flex-direction:column;justify-content:space-between;background:#17443b;color:#fcf9e9;padding:36px 0 28px}
+aside div{padding:0 34px}
+aside p{margin:0;color:#d6e9cf;font-size:15px}
+h1{font:normal 44px/1.1 Georgia,serif;letter-spacing:-1.4px;margin:12px 0}
+h2{font-size:25px;letter-spacing:-.8px;margin:0}
+h3{margin:22px 0 5px;font-size:14px;color:#587267}
+.route{width:100%;display:block;max-height:260px;margin:12px 0}
+section{padding:28px 38px 26px}
+.row{border-top:1px solid #e6eae5;min-height:47px}
+button{font:inherit;background:none;cursor:pointer;border:none;color:inherit}
+button:focus-visible{outline:3px solid #2a80bb;outline-offset:3px}
+button[role=switch]{padding:0;width:100%;text-align:left;font-weight:510}
+button[role=switch]:hover{color:#0f6f58;background:#f7faf6}
+.row:before{content:"";display:grid;place-content:center;box-sizing:border-box;width:22px;height:22px;border:2px solid #a2b3a9;border-radius:6px}
+.row[aria-checked=true]:before{content:"✓";background:#16735c;border-color:#16735c;color:#fff;font-weight:700}
+.actions{margin-top:22px;justify-content:flex-end;flex-wrap:wrap}
+.actions button{border-radius:10px;padding:10px 15px;font-size:15px;font-weight:620}
+#reset{background:#eff3ef}
+#save{background:#195745;color:white}
+.actions button:hover{filter:brightness(.93)}
+output{margin-right:auto;font-size:14px;font-weight:550;color:#256449}
+footer{justify-content:center;padding:16px 0;text-align:center}
+@media(max-width:780px){main{display:block}.route,aside div:last-child{display:none}aside{padding:18px 0}h1{font-size:31px;margin:4px 0}section{padding:20px}header{height:65px}aside div{padding:0 20px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="29" height="29" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="#256449"/><path d="M5 21 14 7l3 6 3-3 6 11H5Z" fill="#e3f5b3"/><path d="m9 21 6-8 3 5 2-1 2 4" fill="#256449"/></svg>Trail journal</div>
+  <small>Glide practice window</small>
+</header>
+<main>
+  <aside aria-label="Trail details">
+    <div><p>Field report 04</p><h1>Juniper Ridge</h1><p>September 18 · North Loop</p></div>
+    <svg class="route" viewBox="0 0 400 260" aria-hidden="true">
+      <defs>
+        <path id="contour" d="M-20 41 Q32 16 80 42 T170 50 C220 26 258 -44 321 10 S358 81 434 45"/>
+        <g id="rings" fill="none" stroke="#79ad91" stroke-width="1.25">
+          <use href="#contour"/><use href="#contour" y="14"/><use href="#contour" y="28"/><use href="#contour" y="42"/>
+        </g>
+      </defs>
+      <g opacity=".46" transform="rotate(-12,200,130)">
+        <use href="#rings" y="-56"/><use href="#rings"/><use href="#rings" y="56"/><use href="#rings" y="112"/><use href="#rings" y="168"/><use href="#rings" y="224"/>
+      </g>
+      <path d="M61 205c9-69 89 4 115-42s-57-52-7-91 58 35 97 35 33-61 70-61" stroke="#f5cc7e" fill="none" stroke-width="5" stroke-linecap="round"/>
+      <g fill="#17443b" stroke="#fffadd" stroke-width="5"><circle cx="61" cy="205" r="8"/><circle cx="336" cy="46" r="8"/></g>
+    </svg>
+    <div><p>Distance</p><strong style="font:32px Georgia,serif">12.4 km</strong></div>
+  </aside>
+  <section>
+    <h2>Export preferences</h2>
+    <h3>Contents</h3>
+    <button class="row" role="switch" aria-checked="true">Trail map</button>
+    <button class="row" role="switch" aria-checked="false">Elevation profile</button>
+    <button class="row" role="switch" aria-checked="true">Photo captions</button>
+    <button class="row" role="switch" aria-checked="false">Weather log</button>
+    <h3>Layout</h3>
+    <button class="row" role="switch" aria-checked="true">Page numbers</button>
+    <button class="row" role="switch" aria-checked="false">Cover page</button>
+    <div class="actions"><output aria-live="polite">3 selected</output><button id="reset">Reset</button><button id="save">Save preset</button></div>
+  </section>
+</main>
+<footer>Practice only. Changes stay in this tab and disappear when you reload.</footer>
+<script>
+const choices = [...document.querySelectorAll('[role="switch"]')];
+const statusLine = document.querySelector('output');
+const state = () => choices.map(el => el.getAttribute('aria-checked') === 'true');
+const original = state();
+let saved = null;
+let saves = 0;
+function display() {
+  const active = state();
+  const unchanged = saved && active.every((value,i) => value === saved[i]);
+  statusLine.textContent = active.filter(Boolean).length + ' selected' + (unchanged ? ' · Saved' : '');
+}
+for (const el of choices) {
+  el.setAttribute('aria-label', el.textContent);
+  el.onclick = () => {
+    el.setAttribute('aria-checked', el.getAttribute('aria-checked') !== 'true');
+    display();
+  };
+}
+document.getElementById('save').onclick = () => {
+  saved = state();
+  saves++;
+  display();
+};
+document.getElementById('reset').onclick = () => {
+  choices.forEach((el,i) => el.setAttribute('aria-checked', original[i]));
+  saved = null;
+  saves = 0;
+  display();
+};
+</script>
+</body>
+</html>

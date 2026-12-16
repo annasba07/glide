@@ -18,9 +18,11 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"glide/internal/buildinfo"
 )
 
-const release = "0.1.0"
+const release = buildinfo.Version
 
 type target struct{ os, arch, name string }
 
@@ -149,7 +151,7 @@ func build(t target) (string, error) {
 			}
 		}
 	}
-	for _, name := range []string{"LICENSE", "THIRD_PARTY_NOTICES.txt", "README.md", "CONTRIBUTING.md", "SECURITY.md", "docs/performance.md", "docs/glide.png", "docs/benchmark.json"} {
+	for _, name := range []string{"LICENSE", "THIRD_PARTY_NOTICES.txt", "README.md", "CONTRIBUTING.md", "SECURITY.md", "docs/performance.md", "docs/practice.html", "docs/verification.json", "docs/glide.png", "docs/benchmark.json"} {
 		data, err := os.ReadFile(name)
 		if err != nil {
 			return "", err
@@ -170,7 +172,7 @@ func build(t target) (string, error) {
 // file, stale executable or private test recording cannot enter the source zip.
 func include(name string, source bool) bool {
 	switch name {
-	case "LICENSE", "THIRD_PARTY_NOTICES.txt", "README.md", "CONTRIBUTING.md", "SECURITY.md", "docs/glide.png", "docs/performance.md", "docs/benchmark.json":
+	case "LICENSE", "THIRD_PARTY_NOTICES.txt", "README.md", "CONTRIBUTING.md", "SECURITY.md", "docs/glide.png", "docs/performance.md", "docs/practice.html", "docs/verification.json", "docs/benchmark.json":
 		return true
 	}
 	if !source {
