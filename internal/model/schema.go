@@ -1,5 +1,7 @@
 package model
 
+import "slices"
+
 // Local constrained decoding reduces invalid proposals. Every provider's
 // output still passes through the same independent parser.
 func shape(ops []string, fields ...string) object {
@@ -37,12 +39,18 @@ func shape(ops []string, fields ...string) object {
 }
 
 var answerSchema = shape([]string{"done", "ask"}, "text")
-var inputShapes = []object{
-	shape([]string{"locate", "type", "key", "ask", "done"}, "text"),
+var pointerShapes = []object{
 	shape([]string{"click", "right", "double"}, "x", "y"),
 	shape([]string{"scroll"}, "x", "y", "n"),
 	shape([]string{"drag"}, "x", "y", "x2", "y2"),
-	shape([]string{"wait"}, "ms"),
 }
+var visualSchema = object{"anyOf": append([]object{answerSchema}, pointerShapes...)}
+var inputShapes = slices.Concat(
+	[]object{shape([]string{"locate", "type", "key", "ask", "done"}, "text")},
+	pointerShapes,
+	[]object{shape([]string{"wait"}, "ms")},
+)
 var followUpSchema = object{"anyOf": inputShapes}
-var proposalSchema = object{"anyOf": append([]object{shape([]string{"set"}, "on", "off", "then")}, inputShapes...)}
+var setShape = shape([]string{"set"}, "on", "off", "then")
+var checkSchema = object{"anyOf": []object{setShape, shape([]string{"ask"}, "text")}}
+var proposalSchema = object{"anyOf": append([]object{setShape}, inputShapes...)}

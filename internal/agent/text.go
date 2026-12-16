@@ -50,20 +50,20 @@ func (c *textCache) locate(ctx context.Context, t Target, f *Frame, label string
 		return Action{}, "", e
 	}
 	var match image.Rectangle
+	found := false
 	pixels := f.Pixels.Bounds()
 	for _, line := range c.lines {
 		if !strings.EqualFold(strings.TrimSpace(line.Text), label) {
 			continue
 		}
-		if !match.Empty() {
+		if found {
 			return Action{}, "", ErrLabelAmbiguous
 		}
-		if line.Box.Empty() || !line.Box.In(pixels) {
-			return Action{}, "", ErrLabelMissing
-		}
-		match = line.Box
+		// An uncertain recognition may carry an empty rectangle. Still
+		// count that line when checking uniqueness, in either order.
+		found, match = true, line.Box
 	}
-	if match.Empty() {
+	if match.Empty() || !match.In(pixels) {
 		return Action{}, "", ErrLabelMissing
 	}
 	s := f.Screen

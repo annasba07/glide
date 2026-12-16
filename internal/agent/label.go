@@ -13,9 +13,10 @@ type LabelFinder interface {
 }
 
 var (
-	ErrLabelMissing   = errors.New("no visible control with that exact label. Check the label or try a visual request such as “Find the save button”")
-	ErrLabelBlocked   = errors.New("the matching control is disabled, protected or not fully visible")
-	ErrLabelAmbiguous = errors.New("more than one control has this label. Use a more specific visual request")
+	ErrAccessibilityUnavailable = errors.New("this app’s controls are unavailable through accessibility. Try a visual request in Guide")
+	ErrLabelMissing             = errors.New("no visible control with that exact label. Check the label or try a visual request such as “Find the save button”")
+	ErrLabelBlocked             = errors.New("the matching control is disabled, protected or not fully visible")
+	ErrLabelAmbiguous           = errors.New("more than one control has this label. Use a more specific visual request")
 )
 
 func clickLabel(ctx context.Context, target Target, frame *Frame, label string) (Action, error) {
@@ -27,7 +28,13 @@ func clickLabel(ctx context.Context, target Target, frame *Frame, label string) 
 	if err != nil {
 		return Action{}, err
 	}
-	return clickRect(frame.Screen, rect)
+	// A known control with unusable bounds cannot be replaced by a text
+	// match or a guessed location. Only absent labels allow a fallback.
+	a, err := clickRect(frame.Screen, rect)
+	if err != nil {
+		return Action{}, ErrLabelBlocked
+	}
+	return a, nil
 }
 
 func clickRect(screen, rect image.Rectangle) (Action, error) {

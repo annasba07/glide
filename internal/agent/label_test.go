@@ -65,7 +65,7 @@ func TestDirectLabelSafety(t *testing.T) {
 		t.Fatalf("changed target %v %v", n, err)
 	}
 	n.match = image.Rect(-50, 1, 3, 3)
-	if _, err = Run(t.Context(), n, nil, "Click Camera", Options{Mode: Review}, Hooks{Confirm: yes}); !errors.Is(err, ErrLabelMissing) || n.applied != 0 {
+	if _, err = Run(t.Context(), n, nil, "Click Camera", Options{Mode: Review}, Hooks{Confirm: yes}); !errors.Is(err, ErrLabelBlocked) || n.applied != 0 {
 		t.Fatal(err)
 	}
 	if _, err = Run(t.Context(), &fake{}, nil, "Click Camera", Options{}, Hooks{}); !errors.Is(err, ErrLabelMissing) {

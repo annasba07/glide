@@ -358,6 +358,7 @@ on("update", e => {
     case "capture": step("Reading the selected window…", true); break;
     case "locating": step("Looking for a matching control…", true); break;
     case "replan": marker(); step("Window changed. Previous approval discarded."); break;
+    case "checking": step("Checking the proposed changes against your request…", true); break;
     case "verifying": step("Checking switch states…", true); break;
     case "observed": marker(); step(""); break;
     case "planning": step(isPractice() && !prefs.useModel ? "Checking the list…" : "Waiting for the vision model…", true); break;
@@ -388,7 +389,8 @@ on("update", e => {
       const change = e.changes?.[0];
       const hint = change ? "Turn “" + change.label + "” " + (change.on ? "on." : "off.") : guide(e.action);
       current.suggestion = hint + (e.localSteps > 1 || e.changes?.length > 1 ? " Guide previews only the first step." : "") +
-        (e.source === "ocr" ? " Matched by on-device text recognition." : "");
+        (e.source === "ocr" ? " Matched by on-device text recognition." :
+          e.source === "vision" ? " This is a visual estimate. Verify the marked spot." : "");
       marker(e.action); step(""); break;
     case "ask":
     case "done": marker(); step(""); break;
@@ -433,6 +435,10 @@ function finish(result) {
       ["Capture time", s.captureMs + " ms"], ["Planner time", s.planMs + " ms"],
       ["Input time", s.dispatchMs + " ms"], ["Total including approval", s.elapsedMs + " ms"]
     ]) dl.append(node("dt",name), node("dd",value));
+  }
+  if (result.state === "done" && current?.mode === "ask") $("heading").textContent = "Answer";
+  else if (result.state === "done" && result.plannerReply && (!isPractice() || prefs.useModel)) {
+    $("heading").textContent = "Model response";
   }
   const box = $("summary");
   box.hidden = false;

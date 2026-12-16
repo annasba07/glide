@@ -228,7 +228,7 @@ func TestLocalSpeech(t *testing.T) {
 }
 
 func TestLocalStructuredRequests(t *testing.T) {
-	for _, mode := range []string{"step", "ask", "follow-up", "replan"} {
+	for _, mode := range []string{"step", "ask", "follow-up", "replan", "visual", "check"} {
 		t.Run(mode, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				var b struct {
@@ -250,6 +250,14 @@ func TestLocalStructuredRequests(t *testing.T) {
 				case "ask":
 					if instruction != readOnlyInstructions || strings.Contains(schema, "click") || !strings.Contains(schema, `"done","ask"`) {
 						t.Error("incorrect Ask schema")
+					}
+				case "check":
+					if instruction != checkInstructions || strings.Contains(schema, `"click"`) || strings.Contains(schema, `"done"`) || !strings.Contains(schema, `"set"`) || !strings.Contains(schema, `"ask"`) || !strings.Contains(query, "Check the box") {
+						t.Error("incorrect scope check")
+					}
+				case "visual":
+					if instruction != visualInstructions || strings.Contains(schema, `"locate"`) || strings.Contains(schema, `"set"`) {
+						t.Error("expected a read-only visual hint")
 					}
 				case "follow-up":
 					if strings.Contains(schema, `"set"`) || !strings.Contains(query, "verified locally") {
@@ -273,6 +281,8 @@ func TestLocalStructuredRequests(t *testing.T) {
 			}
 			r := tiny(t)
 			r.ReadOnly = mode == "ask"
+			r.VisualOnly = mode == "visual"
+			r.RecheckGoal = mode == "check"
 			r.SwitchesVerified = mode == "follow-up"
 			r.Replanned = mode == "replan"
 			if a, err := p.Next(t.Context(), r); err != nil || a.Op != "done" {

@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"glide/internal/buildinfo"
 )
 
 // TestPreview is a development-only practice harness for browser UI tests.
@@ -50,7 +52,7 @@ func TestPreview(t *testing.T) {
 		reject := func() { write(nil, errors.New("practice only")) }
 		switch r.PathValue("method") {
 		case "Info":
-			write(Info{OS: runtime.GOOS, Shortcut: true, Keys: map[string]bool{}}, nil)
+			write(Info{Version: buildinfo.Version, OS: runtime.GOOS, Shortcut: true, Keys: map[string]bool{}}, nil)
 		case "Windows", "Models":
 			write([]string{}, nil)
 		case "Preview":

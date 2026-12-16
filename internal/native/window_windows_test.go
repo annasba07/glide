@@ -102,10 +102,13 @@ func TestWindowsCapture(t *testing.T) {
 			0x90000000, ^uintptr(19999), ^uintptr(19999), 1600, 900, 0, 0, instance, 0)
 		if h != 0 {
 			button, _ := windows.UTF16PtrFromString("BUTTON")
-			for i, txt := range []string{"Camera", "Duplicate", "Duplicate", "Notifications", "Updates"} {
+			for i, txt := range []string{"Camera", "Duplicate", "Duplicate", "Notifications", "Updates", "Disabled"} {
 				caption, _ := windows.UTF16PtrFromString(txt)
 				style := uintptr(0x50000000)
-				if i >= 3 {
+				if i == 5 {
+					style |= 0x08000000
+				} // WS_DISABLED
+				if i == 3 || i == 4 {
 					style |= 3
 				} // BS_AUTOCHECKBOX
 				child, _, _ := create.Call(0, uintptr(unsafe.Pointer(button)), uintptr(unsafe.Pointer(caption)), style, 100, uintptr(80+70*i), 220, 50, h, uintptr(i+1), instance, 0)
@@ -187,7 +190,7 @@ func TestWindowsCapture(t *testing.T) {
 	if err != nil || !rect.In(first.Screen) || !first.Screen.Min.Add(image.Pt(200, 100)).In(rect) {
 		t.Errorf("test button bounds %v, %v", rect, err)
 	}
-	for name, want := range map[string]error{"Duplicate": agent.ErrLabelAmbiguous, "Cam": agent.ErrLabelMissing} {
+	for name, want := range map[string]error{"Duplicate": agent.ErrLabelAmbiguous, "Cam": agent.ErrLabelMissing, "Disabled": agent.ErrLabelBlocked} {
 		if _, err := w.FindLabel(t.Context(), first, name); !errors.Is(err, want) {
 			t.Errorf("label %q: got %v want %v", name, err, want)
 		}
@@ -205,6 +208,17 @@ func TestWindowsCapture(t *testing.T) {
 	}
 	if v, ok := got["Updates"]; !ok || v || !got["Notifications"] {
 		t.Errorf("bad checkbox states %v", got)
+	}
+	// Mutate only our off-screen fixture. A new query must read the new
+	// ToggleState even though the WM_PRINT test pixels are still identical.
+	child, _, _ := user32.NewProc("GetDlgItem").Call(h, 4)
+	if child == 0 {
+		t.Fatal("missing test check box")
+	}
+	user32.NewProc("SendMessageW").Call(child, 0x00f1, 0, 0)
+	updated, err := w.Switches(t.Context(), first)
+	if err != nil || len(updated) != 2 || updated[0].On || updated[1].On {
+		t.Fatalf("outdated checkbox state %v, %v", updated, err)
 	}
 	// Both checks exit before any attempt to change focus or deliver input.
 	ctx, cancel := context.WithCancel(t.Context())

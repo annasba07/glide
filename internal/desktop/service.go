@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"glide/internal/agent"
+	"glide/internal/buildinfo"
 	"glide/internal/model"
 	"glide/internal/native"
 	"glide/internal/practice"
@@ -56,6 +57,7 @@ type Update struct {
 }
 
 type Info struct {
+	Version  string          `json:"version"`
 	OS       string          `json:"os"`
 	Keys     map[string]bool `json:"keys"`
 	Shortcut bool            `json:"shortcut"`
@@ -64,6 +66,7 @@ type Info struct {
 type approval struct {
 	id, challenge string
 	answer        chan bool
+	expires       time.Time
 }
 
 type Service struct {
@@ -84,7 +87,7 @@ func (s *Service) Info() Info {
 	for _, kind := range []string{"openai", "anthropic", "openrouter", "gemini"} {
 		keys[kind] = model.HasKey(kind)
 	}
-	return Info{OS: runtime.GOOS, Keys: keys, Shortcut: s.shortcut != nil && s.shortcut()}
+	return Info{Version: buildinfo.Version, OS: runtime.GOOS, Keys: keys, Shortcut: s.shortcut != nil && s.shortcut()}
 }
 
 func (s *Service) begin(parent context.Context) (context.Context, func(), error) {
@@ -121,12 +124,16 @@ func (s *Service) Decide(id, challenge string, allow bool) bool {
 		return false
 	}
 	s.pending = nil
+	if !time.Now().Before(p.expires) {
+		p.answer <- false
+		return false
+	}
 	p.answer <- allow
 	return true
 }
 
 func (s *Service) confirm(ctx context.Context, update Update) bool {
-	p := &approval{update.ID, rand.Text(), make(chan bool, 1)}
+	p := &approval{id: update.ID, challenge: rand.Text(), answer: make(chan bool, 1), expires: time.Now().Add(time.Minute)}
 	s.mu.Lock()
 	if ctx.Err() != nil {
 		s.mu.Unlock()
@@ -143,7 +150,7 @@ func (s *Service) confirm(ctx context.Context, update Update) bool {
 	}()
 	update.Challenge = p.challenge
 	s.notify(update)
-	timer := time.NewTimer(60 * time.Second)
+	timer := time.NewTimer(time.Until(p.expires))
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
@@ -151,7 +158,7 @@ func (s *Service) confirm(ctx context.Context, update Update) bool {
 	case <-timer.C:
 		return false
 	case answer := <-p.answer:
-		return answer && ctx.Err() == nil
+		return answer && ctx.Err() == nil && time.Now().Before(p.expires)
 	}
 }
 

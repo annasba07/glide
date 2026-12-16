@@ -3,7 +3,10 @@ package desktop
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -127,6 +130,28 @@ func TestLocalSequenceAvoidsConfiguredProvider(t *testing.T) {
 	}
 }
 
+func TestExpiredApprovalDoesNotDispatch(t *testing.T) {
+	var s *Service
+	seen := false
+	s = New(func(u Update) {
+		if u.Stage != "approval" {
+			return
+		}
+		seen = true
+		// Simulate delayed delivery to the UI without waiting a minute.
+		s.mu.Lock()
+		s.pending.expires = time.Now().Add(-time.Second)
+		s.mu.Unlock()
+		if s.Decide(u.ID, u.Challenge, true) {
+			t.Fatal("accepted expired approval")
+		}
+	}, nil)
+	result, err := s.Run(t.Context(), request())
+	if err != nil || !seen || result.State != "stopped" || result.Stats.Applied != 0 {
+		t.Fatal(result, err)
+	}
+}
+
 func TestStopAndSingleFlight(t *testing.T) {
 	waiting := make(chan Update, 1)
 	s := New(func(u Update) {
@@ -246,5 +271,67 @@ func TestPlanApprovalNeverApprovesAClick(t *testing.T) {
 	res, err := s.Run(t.Context(), d)
 	if err != nil || count != 2 || res.Stats.Applied != 0 || res.State != "stopped" {
 		t.Fatal(res, err, count)
+	}
+}
+
+// Drive the real Ollama adapter and desktop event path with a test server.
+// The first response expands the request. The second interpretation must
+// receive the same observation without being shown that extra change.
+func TestScopeDisagreementThroughProvider(t *testing.T) {
+	type message struct {
+		Content string
+		Images  []string
+	}
+	var calls atomic.Int32
+	d := request()
+	d.Task = "Check Camera. Leave everything else alone."
+	d.UseModel = true
+	approvals := 0
+	s := New(func(u Update) {
+		if u.Stage == "approval" {
+			approvals++
+			t.Fatal("conflicting goal reached review")
+		}
+	}, nil)
+	before, err := s.Preview(t.Context(), Practice, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		var payload struct{ Messages []message }
+		if req.URL.Path != "/api/chat" || json.NewDecoder(req.Body).Decode(&payload) != nil || len(payload.Messages) != 2 {
+			t.Error("unexpected request")
+			w.WriteHeader(400)
+			return
+		}
+		instruction, input := payload.Messages[0].Content, payload.Messages[1]
+		if len(input.Images) != 1 || input.Images[0] != before.JPEG || !strings.Contains(input.Content, d.Task) || strings.Contains(input.Content, "Passport") {
+			t.Error("mismatched task or leaked goal")
+		}
+		answer := `{"op":"set","on":["Camera"],"off":["Passport"],"then":"stop"}`
+		if n := calls.Add(1); n == 2 {
+			if !strings.Contains(instruction, "independently") || strings.Contains(instruction, "Passport") {
+				t.Error("expected a second reading of the original task")
+			}
+			answer = `{"op":"set","on":["Camera"],"off":[],"then":"stop"}`
+		} else if n != 1 {
+			t.Error("unexpected retry")
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"message": message{Content: answer}, "done": true})
+	}))
+	defer srv.Close()
+	d.Provider = model.Config{Kind: "ollama", Base: srv.URL, Model: "test"}
+	r, err := s.Check(d)
+	if err != nil || r.Destination != srv.URL || r.Control {
+		t.Fatal(r, err)
+	}
+	d.Destination = r.Destination
+	result, err := s.Run(t.Context(), d)
+	if err != nil || result.State != "error" || result.Message != agent.ErrScopeConflict.Error() || result.Stats.Applied != 0 || calls.Load() != 2 || approvals != 0 {
+		t.Fatal(result, err, calls.Load(), approvals)
+	}
+	after, err := s.Preview(t.Context(), Practice, false)
+	if err != nil || before.JPEG != after.JPEG {
+		t.Fatal("the practice list changed", err)
 	}
 }

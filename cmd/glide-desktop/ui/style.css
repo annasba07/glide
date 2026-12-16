@@ -114,6 +114,7 @@ dd { font-variant-numeric:tabular-nums; margin:0; }
 dialog { width:min(435px,calc(100% - 32px)); max-height:calc(100vh - 42px); border:none; border-radius:20px; padding:22px 24px 24px; background:white; box-shadow:0 24px 100px #0c153d38,0 2px 16px #0c153d0f; color:var(--ink); scrollbar-width:thin; }
 dialog::backdrop { background:#11204455; }
 .dialogTitle { margin-bottom:12px; }
+#version { margin-right:auto; color:var(--muted); font-size:12px; }
 .dialogTitle .icon { margin:-5px -6px -5px 0; color:#5b6580; }
 dialog p { font-size:13.5px; margin:10px 0 14px; overflow-wrap:anywhere; }
 .buttons { justify-content:flex-end; margin-top:20px; }
@@ -162,6 +163,8 @@ input[type=checkbox] { width:15px; height:15px; accent-color:var(--blue); margin
   header { padding:0 12px; height:51px; }
   .brand { font-size:20px; }
   .brand img { width:24px; }
+  #frame .marker { width:17px; height:17px; box-shadow:0 0 0 2px var(--blue),0 0 0 5px #405bec30; }
+  #frame .marker:after { inset:3px; }
   #winButtons { padding-left:4px; margin:0; }
   #winButtons button { padding:6px 9px; }
   .model { max-width:25vw; padding:6px; font-size:12px; }

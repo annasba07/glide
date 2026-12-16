@@ -30,9 +30,11 @@ type Change struct {
 }
 
 var (
-	ErrSwitch   = errors.New("could not verify a unique, enabled on/off control. Check its name or use Guide")
-	ErrEffect   = errors.New("could not verify the expected change. Check the window before continuing")
-	ErrReadOnly = errors.New("Ask only accepts answers. No input was sent")
+	ErrSwitch        = errors.New("could not verify a unique, enabled on/off control. Check its name or use Guide")
+	ErrNoSwitches    = fmt.Errorf("%w. This window doesn’t expose the requested switch", ErrSwitch)
+	ErrScopeConflict = errors.New("two readings disagree on which settings to change. No input was sent for this plan. Try naming one switch at a time")
+	ErrEffect        = errors.New("could not verify the expected change. Check the window before continuing")
+	ErrReadOnly      = errors.New("Ask only accepts answers. No input was sent")
 )
 
 const maxGoals = 16
@@ -75,7 +77,7 @@ func States(entries ...string) (Action, error) {
 func snapshot(ctx context.Context, t Target, f *Frame) ([]Switch, error) {
 	reader, ok := t.(SwitchReader)
 	if !ok {
-		return nil, ErrSwitch
+		return nil, ErrNoSwitches
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -84,7 +86,10 @@ func snapshot(ctx context.Context, t Target, f *Frame) ([]Switch, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(v) == 0 || len(v) > 128 {
+	if len(v) == 0 {
+		return nil, ErrNoSwitches
+	}
+	if len(v) > 128 {
 		return nil, ErrSwitch
 	}
 	v = slices.Clone(v)
@@ -135,7 +140,7 @@ func planSwitches(a Action, view []Switch, screen image.Rectangle) (*switchPlan,
 			}
 		}
 		if index < 0 {
-			return nil, fmt.Errorf("%w: %q", ErrSwitch, target.Label)
+			return nil, fmt.Errorf("%w: %q", ErrNoSwitches, target.Label)
 		}
 		v := view[index]
 		if !validLabel(v.Label) {
@@ -158,6 +163,69 @@ func planSwitches(a Action, view []Switch, screen image.Rectangle) (*switchPlan,
 		p.changes = append(p.changes, Change{Label: v.Label, On: target.On})
 	}
 	return p, nil
+}
+
+func (r *run) startGoal(a Action) error {
+	if r.completed != nil {
+		return ErrCycle
+	}
+	r.notify("locating", nil)
+	t := time.Now()
+	state, err := snapshot(r.ctx, r.target, r.frame)
+	if err == nil {
+		r.plan, err = planSwitches(a, state, r.frame.Screen)
+	}
+	r.planningTime(t)
+	if err != nil {
+		return err
+	}
+	n := len(r.plan.changes)
+	if n > r.opts.Steps-r.step+1 || n > maxLocalSteps {
+		return ErrLimit
+	}
+	if !r.local() {
+		for _, i := range r.plan.indices {
+			if r.alreadyChanged(r.plan.expect[i]) {
+				return ErrCycle
+			}
+		}
+		if n > 1 && r.opts.Mode != Guide {
+			if err := r.checkScope(); err != nil {
+				return err
+			}
+		}
+		// Review all proposed changes before even the first input.
+		if r.opts.Mode != Guide && n > 0 && (n > 1 || r.plan.resume) {
+			return r.confirm(nil, true)
+		}
+	}
+	return nil
+}
+
+// Check scope against a second interpretation of the same user request
+// and image. There is no proposal in that request, nor any control data.
+// The two calls can share a model and can both be wrong. Agreement can
+// only advance to review. It never authorizes an input.
+func (r *run) checkScope() error {
+	again, err := r.propose(scopeCheck)
+	if err != nil {
+		return err
+	}
+	if again.Op != "set" && again.Op != "adjust" {
+		return ErrScopeConflict
+	}
+	p, err := planSwitches(again, r.plan.expect, r.frame.Screen)
+	if err != nil || p.resume != r.plan.resume || len(p.changes) != len(r.plan.changes) {
+		return ErrScopeConflict
+	}
+	// Compare actual changes, allowing different enumeration orders and
+	// redundant statements of a state that already holds.
+	for _, change := range p.changes {
+		if !slices.Contains(r.plan.changes, change) {
+			return ErrScopeConflict
+		}
+	}
+	return nil
 }
 
 func (p *switchPlan) next(f *Frame) (Action, error) {

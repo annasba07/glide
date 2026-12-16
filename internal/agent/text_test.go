@@ -13,6 +13,7 @@ type printed struct {
 	lines           []TextLine
 	findErr         error
 	changeAfterRead bool
+	clipped         bool
 }
 
 func (p *printed) FindLabel(ctx context.Context, f *Frame, label string) (image.Rectangle, error) {
@@ -23,6 +24,9 @@ func (p *printed) FindLabel(ctx context.Context, f *Frame, label string) (image.
 	if p.findErr != nil {
 		return image.Rectangle{}, p.findErr
 	}
+	if p.clipped {
+		return image.Rect(-1, 1, 3, 3), ctx.Err()
+	}
 	return image.Rect(1, 1, 3, 3), ctx.Err()
 }
 func (p *printed) ReadText(ctx context.Context, f *Frame) ([]TextLine, error) {
@@ -31,7 +35,7 @@ func (p *printed) ReadText(ctx context.Context, f *Frame) ([]TextLine, error) {
 }
 
 func TestTextRecognitionBoundary(t *testing.T) {
-	for _, scenario := range []string{"native", "text", "duplicate", "partial", "invalid", "ambiguous", "stale", "blocked", "strict", "too many", "cancel"} {
+	for _, scenario := range []string{"native", "text", "duplicate", "uncertain first", "uncertain last", "partial", "invalid", "ambiguous", "stale", "blocked", "clipped", "strict", "too many", "cancel"} {
 		t.Run(scenario, func(t *testing.T) {
 			cmd := `find "Search"`
 			match := TextLine{Text: "SEARCH", Box: image.Rect(3, 2, 7, 6)}
@@ -46,6 +50,14 @@ func TestTextRecognitionBoundary(t *testing.T) {
 				reads = 0
 			case "duplicate":
 				d.lines = append(d.lines, match)
+				want = ErrLabelAmbiguous
+			case "uncertain first", "uncertain last":
+				d.lines = append(d.lines, match)
+				idx := 0
+				if scenario == "uncertain last" {
+					idx = 1
+				}
+				d.lines[idx].Box = image.Rectangle{}
 				want = ErrLabelAmbiguous
 			case "partial":
 				d.lines[0].Text = "Search results"
@@ -62,6 +74,11 @@ func TestTextRecognitionBoundary(t *testing.T) {
 				want = ErrStale
 			case "blocked":
 				d.findErr = ErrLabelBlocked
+				want = ErrLabelBlocked
+				reads = 0
+			case "clipped":
+				d.findErr = nil
+				d.clipped = true
 				want = ErrLabelBlocked
 				reads = 0
 			case "strict":
@@ -106,5 +123,65 @@ func TestCachedTextUsesFreshScaledPixels(t *testing.T) {
 	d.lines = nil
 	if _, _, err := c.locate(t.Context(), d, g, "Search", true); !errors.Is(err, ErrLabelMissing) || d.reads != 2 {
 		t.Fatal(err, d)
+	}
+}
+
+func TestVisualFallbackIsGuideOnly(t *testing.T) {
+	for _, scenario := range []string{"missing", "switch", "no OCR", "direct", "review", "ambiguous", "blocked", "cancel", "limit", "repeat"} {
+		t.Run(scenario, func(t *testing.T) {
+			options := Options{Mode: Guide, Replan: true}
+			d := &printed{findErr: ErrLabelMissing}
+			task := "Show me the calculator"
+			proposal := Action{Op: "locate", Text: "Calculator"}
+			var want error
+			expected := 2
+			switch scenario {
+			case "switch":
+				proposal, _ = States("+Calculator")
+			case "no OCR":
+				d.findErr = ErrAccessibilityUnavailable
+			case "direct":
+				task = `find "Calculator"`
+				expected = 0
+				want = ErrLabelMissing
+			case "review":
+				options.Mode = Review
+				expected = 1
+				want = ErrLabelMissing
+			case "limit":
+				options.Steps = 1
+				expected = 1
+				want = ErrLabelMissing
+			case "ambiguous":
+				d.findErr = ErrLabelAmbiguous
+				expected = 1
+				want = ErrLabelAmbiguous
+			case "blocked":
+				d.findErr = ErrLabelBlocked
+				expected = 1
+				want = ErrLabelBlocked
+			case "cancel":
+				d.findErr = context.Canceled
+				expected = 1
+				want = context.Canceled
+			case "repeat":
+				want = ErrInvalid
+			}
+			calls := 0
+			p := next(func(_ context.Context, r Request) (Action, error) {
+				calls++
+				if r.VisualOnly != (calls == 2) || r.Task != task || len(r.History) > 0 {
+					t.Fatal("invalid request", r)
+				}
+				if calls == 1 || scenario == "repeat" {
+					return proposal, nil
+				}
+				return Action{Op: "click", X: 500, Y: 350}, nil
+			})
+			res, err := Run(t.Context(), d, p, task, options, Hooks{Confirm: yes})
+			if !errors.Is(err, want) || d.applied != 0 || calls != expected || d.captures != 1 || err == nil && res.State != "suggested" {
+				t.Fatal(res, err, calls)
+			}
+		})
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"glide/internal/agent"
+	"glide/internal/buildinfo"
 	"glide/internal/model"
 	"glide/internal/native"
 	"glide/internal/practice"
@@ -29,6 +30,7 @@ const help = `Glide · a window-scoped voice and screen agent
   glide windows                           List available windows
   glide run --window ID --task "scroll down"
   glide run --window ID --task "Which page is open?" --mode ask --model NAME --share
+  glide --version                         Print the release version
   glide doctor                            Check platform and key availability
 
 Real windows start in guide mode. Use --mode review --control for live
@@ -53,8 +55,11 @@ func execute(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 	case "help", "-h", "--help":
 		fmt.Fprint(out, help)
 		return nil
+	case "version", "--version":
+		fmt.Fprintln(out, "Glide", buildinfo.Version)
+		return nil
 	case "doctor":
-		fmt.Fprintf(out, "Glide · %s/%s · %s\n", runtime.GOOS, runtime.GOARCH, runtime.Version())
+		fmt.Fprintf(out, "Glide %s · %s/%s · %s\n", buildinfo.Version, runtime.GOOS, runtime.GOARCH, runtime.Version())
 		fmt.Fprintf(out, "Desktop backend: %t\n", runtime.GOOS == "windows" || runtime.GOOS == "darwin")
 		for _, k := range []string{"openai", "anthropic", "openrouter", "gemini"} {
 			fmt.Fprintf(out, "%-12s key present: %t\n", k, model.HasKey(k))
@@ -240,6 +245,9 @@ func execute(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 	}
 	res, err := agent.Run(ctx, target, planner, *task, agent.Options{Mode: agent.Mode(*mode), Steps: *steps, Edge: *edge, Replan: true}, hooks)
 	if res.Message != "" && res.State != "suggested" {
+		if res.PlannerReply && *modelName != "" {
+			fmt.Fprint(out, "Model response · ")
+		}
 		fmt.Fprintln(out, res.Message)
 	}
 	s := res.Stats
@@ -251,6 +259,9 @@ func execute(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 }
 
 func showChanges(out io.Writer, e agent.Event) {
+	if e.Source == "vision" {
+		fmt.Fprint(out, "Visual estimate. ")
+	}
 	for i, c := range e.Changes {
 		state := "off"
 		if c.On {

@@ -4,7 +4,7 @@ package native
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"image"
 	"strings"
 	"sync"
@@ -69,12 +69,23 @@ func axBounds(values objc.ID, at int) image.Rectangle {
 	return (cgRect{pt.X, pt.Y, wh.X, wh.Y}).rect()
 }
 
-var errAccessibility = errors.New("could not uniquely read controls in this window. Use a visual request instead")
+var errAccessibility = agent.ErrAccessibilityUnavailable
 
 func (w *Window) switches(ctx context.Context, area image.Rectangle) ([]agent.Switch, error) {
 	var out []agent.Switch
 	_, err := w.inspect(ctx, area, "", &out)
 	return out, err
+}
+
+func axSwitchValue(value objc.ID) (bool, error) {
+	if value == 0 || (cfType(value) != cfBoolType() && cfType(value) != cfNumberType()) {
+		return false, agent.ErrSwitch
+	}
+	state := objc.Send[float64](value, sel("doubleValue"))
+	if state != 0 && state != 1 {
+		return false, agent.ErrSwitch
+	}
+	return state == 1, nil
 }
 
 // AXValue can contain user text. Request it only on a control whose
@@ -97,19 +108,16 @@ func axSwitch(node, info objc.ID, area image.Rectangle, out *[]agent.Switch) err
 		return agent.ErrSwitch
 	}
 	defer cfRelease(value)
-	if cfType(value) != cfBoolType() && cfType(value) != cfNumberType() {
-		return agent.ErrSwitch
-	}
-	state := objc.Send[float64](value, sel("doubleValue"))
-	if state != 0 && state != 1 {
-		return agent.ErrSwitch
+	on, err := axSwitchValue(value)
+	if err != nil {
+		return err
 	}
 	title := strings.TrimSpace(nsString(valueAt(info, 0, cfTextType())))
 	if title == "" {
 		title = strings.TrimSpace(nsString(valueAt(info, 1, cfTextType())))
 	}
 	id := nsString(valueAt(info, 9, cfTextType()))
-	*out = append(*out, agent.Switch{Label: title, Bounds: bounds, Identity: id, On: state == 1})
+	*out = append(*out, agent.Switch{Label: title, Bounds: bounds, Identity: id, On: on})
 	return nil
 }
 
@@ -122,7 +130,7 @@ func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string
 	}
 	defer pool()()
 	if !trusted() {
-		return image.Rectangle{}, errors.New("looking up a control by name requires Accessibility. You can also use a visual request")
+		return image.Rectangle{}, fmt.Errorf("looking up a control by name requires Accessibility: %w", agent.ErrAccessibilityUnavailable)
 	}
 	if b, err := w.bounds(); err != nil || b != area {
 		return image.Rectangle{}, agent.ErrStale

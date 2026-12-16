@@ -142,6 +142,7 @@ export function openSettings(voice = false) {
 
 export function initSettings(details, onChanged) {
   info = details;
+  $("version").textContent = details.version ? "Glide " + details.version : "";
   changed = onChanged;
   $("modelTab").onclick = () => tab(false);
   $("voiceTab").onclick = () => tab(true);

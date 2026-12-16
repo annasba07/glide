@@ -67,9 +67,67 @@ func TestReviewWholeScopeBeforeFirstInput(t *testing.T) {
 			}
 			return false
 		}})
-		if !errors.Is(err, ErrRejected) || n != 1 || d.applied != 0 || r.Stats.Requests != 1 {
+		if !errors.Is(err, ErrRejected) || n != 1 || d.applied != 0 || r.Stats.Requests != 2 {
 			t.Fatal(suffix, r, err)
 		}
+	}
+}
+
+func TestDisagreementBlocksBeforeReview(t *testing.T) {
+	first, _ := States("+Camera", "-Passport")
+	one, _ := States("+Camera")
+	other, _ := States("+Camera", "+Music")
+	unknown, _ := States("+Camera", "-Missing")
+	reordered, _ := States("-passport", "+Camera", "-Music")
+	resume := first
+	resume.Op = "adjust"
+	for _, tc := range []struct {
+		name   string
+		check  Action
+		review bool
+	}{
+		{"narrower", one, false},
+		{"different switch", other, false},
+		{"unknown control", unknown, false},
+		{"unexpected follow-up", resume, false},
+		{"clarify", Action{Op: "ask", Text: "Which switches?"}, false},
+		{"raw click", Action{Op: "click", X: 500, Y: 500}, false},
+		{"same changes", reordered, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := panel()
+			calls, reviews := 0, 0
+			var previous *Frame
+			const task = "Update my list"
+			planner := next(func(_ context.Context, r Request) (Action, error) {
+				calls++
+				if r.RecheckGoal != (calls == 2) || len(r.History) != 0 || r.LastLabel != "" || r.Task != task || r.Frame == nil {
+					t.Fatal("unexpected scope request", r)
+				}
+				if calls == 1 {
+					previous = r.Frame
+					return first, nil
+				}
+				if r.Frame != previous || calls != 2 {
+					t.Fatal("scope needs the original observation")
+				}
+				return tc.check, nil
+			})
+			result, err := Run(t.Context(), d, planner, task, Options{Mode: Assist, Replan: true}, Hooks{Confirm: func(_ context.Context, e Event) bool {
+				reviews++
+				if !e.Scope || !slices.Equal(e.Changes, []Change{{"Camera", true}, {"Passport", false}}) {
+					t.Fatal("the check replaced the proposal", e)
+				}
+				return false
+			}})
+			want, wantReviews := ErrScopeConflict, 0
+			if tc.review {
+				want, wantReviews = ErrRejected, 1
+			}
+			if !errors.Is(err, want) || calls != 2 || reviews != wantReviews || d.applied != 0 || result.Stats.Replans != 0 {
+				t.Fatal(err, result, calls, reviews, d.applied)
+			}
+		})
 	}
 }
 
@@ -96,7 +154,7 @@ func TestVerifiedPlanAndEffectBoundary(t *testing.T) {
 				return true
 			}})
 			if defect == "" || defect == "reorder" {
-				if err != nil || r.State != "done" || d.applied != 2 || r.Stats.Verified != 2 || r.Stats.Requests != 1 || count != 3 || d.reads != 5 {
+				if err != nil || r.State != "done" || d.applied != 2 || r.Stats.Verified != 2 || r.Stats.Requests != 2 || count != 3 || d.reads != 5 {
 					t.Fatal(r, err, count, d)
 				}
 			} else if !errors.Is(err, ErrEffect) || d.applied != 1 || count != 2 || r.Stats.Verified != 0 {
@@ -243,6 +301,31 @@ func TestContinueAfterVerifiedSwitches(t *testing.T) {
 			}
 			if !errors.Is(err, want) || n != 2 || r.Stats.Replans != 0 || d.applied > 1 || saveAttempts > 1 || !d.view[0].On {
 				t.Fatal(r, err, n, saveAttempts)
+			}
+		})
+	}
+}
+
+func TestPlannerCompletionIsDistinctFromVerification(t *testing.T) {
+	for _, scenario := range []string{"no change", "verified", "unconfirmed save"} {
+		t.Run(scenario, func(t *testing.T) {
+			d := panel()
+			d.view[0].On = scenario == "no change"
+			goal, _ := States("+Camera")
+			if scenario == "unconfirmed save" {
+				goal.Op = "adjust"
+			}
+			p := next(func(_ context.Context, req Request) (Action, error) {
+				if req.SwitchesVerified {
+					// A model can claim that the save happened after a
+					// verified switch click without ever requesting Save.
+					return Action{Op: "done", Text: "Saved"}, nil
+				}
+				return goal, nil
+			})
+			res, err := Run(t.Context(), d, p, "Update camera", Options{Mode: Review}, Hooks{Confirm: yes})
+			if err != nil || res.State != "done" || res.PlannerReply != (scenario == "unconfirmed save") || res.Stats.Verified != d.applied {
+				t.Fatal(res, err)
 			}
 		})
 	}

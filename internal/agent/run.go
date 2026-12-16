@@ -38,6 +38,8 @@ type Request struct {
 	History          []Action
 	Unchanged        bool
 	ReadOnly         bool
+	VisualOnly       bool
+	RecheckGoal      bool
 	Replanned        bool
 	SwitchesVerified bool
 	// LastLabel echoes only a proposal from this provider. Never populate
@@ -108,9 +110,11 @@ type Stats struct {
 }
 
 type Result struct {
-	State   string `json:"state"`
-	Message string `json:"message"`
-	Stats   Stats  `json:"stats"`
+	State string `json:"state"`
+	// PlannerReply distinguishes a claim from a locally verified outcome.
+	PlannerReply bool   `json:"plannerReply,omitempty"`
+	Message      string `json:"message"`
+	Stats        Stats  `json:"stats"`
 }
 
 // Assist is intentionally narrow. Never trust model assertions that a
@@ -165,6 +169,7 @@ type run struct {
 	history                             []Action
 	lastLabel                           string
 	afterFollowUp                       bool
+	plannerReply                        bool
 	verified                            []Switch
 	guard                               progressGuard
 	text                                textCache
@@ -238,35 +243,80 @@ func (r *run) planningTime(t time.Time) {
 	r.stats.PlanMS = r.planTime.Milliseconds()
 }
 
+type planningPass uint8
+
+const (
+	primary planningPass = iota
+	visualHint
+	scopeCheck
+)
+
+func (r *run) propose(pass planningPass) (Action, error) {
+	if r.local() {
+		return r.commands[r.step-1], nil
+	}
+	if err := r.ctx.Err(); err != nil {
+		return Action{}, err
+	}
+	if r.stats.Requests >= r.opts.Steps {
+		return Action{}, ErrLimit
+	}
+	if pass == scopeCheck {
+		r.notify("checking", nil)
+	} else {
+		r.notify("planning", nil)
+	}
+	r.stats.Requests++
+	t := time.Now()
+	a, err := r.planner.Next(r.ctx, Request{
+		Task: r.task, Frame: r.frame, History: slices.Clone(r.history),
+		Unchanged: r.unchanged, ReadOnly: r.opts.Mode == Ask, VisualOnly: pass == visualHint, RecheckGoal: pass == scopeCheck,
+		Replanned: r.replanned, SwitchesVerified: r.completed != nil,
+		LastLabel: r.lastLabel, AfterFollowUp: r.afterFollowUp,
+	})
+	r.planningTime(t)
+	r.replanned = false
+	if err != nil {
+		return Action{}, err
+	}
+	if err := r.ctx.Err(); err != nil {
+		return Action{}, err
+	}
+	if err := a.Validate(); err != nil {
+		return Action{}, err
+	}
+	r.plannerReply = a.Op == "done" || a.Op == "ask"
+	if !r.plannerReply {
+		if r.opts.Mode == Ask {
+			return Action{}, ErrReadOnly
+		}
+		if pass == visualHint && !a.Pointer() {
+			return Action{}, ErrInvalid
+		}
+	}
+	return a, nil
+}
+
+// Only Guide can ask the same provider for a visual hint if control
+// metadata is missing. Never send a direct command to a model, downgrade
+// a live input, or guess between ambiguous or protected controls.
+func (r *run) hint(err error) (Action, error) {
+	if r.opts.Mode != Guide || r.local() || r.step >= r.opts.Steps || !(errors.Is(err, ErrLabelMissing) || errors.Is(err, ErrTextUnavailable) || errors.Is(err, ErrNoSwitches) || errors.Is(err, ErrAccessibilityUnavailable)) {
+		return Action{}, err
+	}
+	r.label, r.source = "", "vision"
+	r.step++
+	return r.propose(visualHint)
+}
+
 // next resolves exactly one candidate on the current observation. A model
-// may describe several end states. Only a local reader can choose a point.
+// may describe several end states. Only a local reader can choose a switch.
 func (r *run) next() (Action, error) {
-	var a Action
-	var err error
 	r.label, r.source = "", ""
 	for r.plan == nil {
-		if r.local() {
-			a = r.commands[r.step-1]
-		} else {
-			r.notify("planning", nil)
-			r.stats.Requests++
-			t := time.Now()
-			a, err = r.planner.Next(r.ctx, Request{Task: r.task, Frame: r.frame, History: slices.Clone(r.history),
-				Unchanged: r.unchanged, ReadOnly: r.opts.Mode == Ask, Replanned: r.replanned, SwitchesVerified: r.completed != nil, LastLabel: r.lastLabel, AfterFollowUp: r.afterFollowUp})
-			r.planningTime(t)
-			r.replanned = false
-			if err != nil {
-				return Action{}, err
-			}
-			if err := r.ctx.Err(); err != nil {
-				return Action{}, err
-			}
-			if err := a.Validate(); err != nil {
-				return Action{}, err
-			}
-			if r.opts.Mode == Ask && a.Op != "done" && a.Op != "ask" {
-				return Action{}, ErrReadOnly
-			}
+		a, err := r.propose(primary)
+		if err != nil {
+			return Action{}, err
 		}
 		switch a.Op {
 		case "label", "locate":
@@ -275,63 +325,35 @@ func (r *run) next() (Action, error) {
 			t := time.Now()
 			a, r.source, err = r.text.locate(r.ctx, r.target, r.frame, a.Text, a.Op == "locate")
 			r.planningTime(t)
-			return a, err
+			if err != nil {
+				return r.hint(err)
+			}
+			return a, nil
 		case "set", "adjust":
-			// Don't accept a second set of changes on the observation
-			// that just satisfied the reviewed switch goal.
-			if r.completed != nil {
-				return Action{}, ErrCycle
+			if err := r.startGoal(a); err != nil {
+				return r.hint(err)
 			}
-			r.notify("locating", nil)
-			t := time.Now()
-			state, e := snapshot(r.ctx, r.target, r.frame)
-			if e == nil {
-				r.plan, e = planSwitches(a, state, r.frame.Screen)
+			if len(r.plan.changes) > 0 {
+				break
 			}
-			r.planningTime(t)
-			if e != nil {
-				return Action{}, e
-			}
-			if !r.local() {
-				for _, i := range r.plan.indices {
-					if r.alreadyChanged(r.plan.expect[i]) {
-						return Action{}, ErrCycle
-					}
-				}
-			}
-			n := len(r.plan.changes)
-			if n == 0 {
-				if a.Op == "adjust" {
-					// Nothing to click. Verify the original image is still
-					// current and spend one step on the follow-up request.
-					if r.step >= r.opts.Steps {
-						return Action{}, ErrLimit
-					}
-					check, err := r.capture(r.frame)
-					if err != nil {
-						return Action{}, err
-					}
-					if check != r.frame {
-						return Action{}, ErrStale
-					}
-					r.completed = r.plan
-					r.plan = nil
-					r.step++
-					continue
-				}
+			if !r.plan.resume {
 				r.plan = nil
 				return Action{Op: "done", Text: "The requested switches already match."}, nil
 			}
-			if n > r.opts.Steps-r.step+1 || n > maxLocalSteps {
+			// No click was needed. Use the same observation only if it
+			// is still current and spend one step on the follow-up.
+			if r.step >= r.opts.Steps {
 				return Action{}, ErrLimit
 			}
-			// A model's interpretation is never the user's authorization. Review
-			// the entire proposed scope before the first of multiple changes.
-			if r.opts.Mode != Guide && !r.local() && (n > 1 || r.plan.resume) {
-				if e := r.confirm(nil, true); e != nil {
-					return Action{}, e
-				}
+			check, err := r.capture(r.frame)
+			if err != nil {
+				return Action{}, err
 			}
+			if check != r.frame {
+				return Action{}, ErrStale
+			}
+			r.completed, r.plan = r.plan, nil
+			r.step++
 		default:
 			return a, nil
 		}
@@ -500,7 +522,7 @@ func Run(ctx context.Context, target Target, planner Planner, task string, opts 
 		}
 		if a.Op == "done" || a.Op == "ask" {
 			r.notify(a.Op, &a)
-			res.State, res.Message = a.Op, a.Text
+			res.State, res.Message, res.PlannerReply = a.Op, a.Text, r.plannerReply
 			return res, nil
 		}
 		if opts.Mode == Ask {
