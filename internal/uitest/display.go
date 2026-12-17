@@ -32,7 +32,19 @@ func (f Strip) Shows(target string) bool {
 
 func (r Report) CheckDisplay(t *testing.T, frames []Strip, trials int) {
 	t.Helper()
-	t.Logf("Sampled %d strips of the test window", len(frames))
+	var longestRead, gap, previous int64
+	for _, f := range frames {
+		if f.Start <= 0 || f.End < f.Start || f.Start < previous {
+			t.Fatal("invalid display sample interval")
+		}
+		longestRead = max(longestRead, f.End-f.Start)
+		if previous != 0 {
+			gap = max(gap, f.Start-previous)
+		}
+		previous = f.End
+	}
+	t.Logf("Sampled %d strips of the test window, longest read=%.1f ms longest gap=%.1f ms",
+		len(frames), float64(longestRead)/1000, float64(gap)/1000)
 	for _, name := range []string{"one", "three"} {
 		var times []float64
 		var missing, unchecked int

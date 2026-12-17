@@ -12,7 +12,7 @@ on:
           - Windows x64 and Intel Mac
           - Linux and both Windows builds
           - Apple Silicon
-          - Inspect displayed pixels
+          - Inspect Mac pixels
           - Inspect Windows pixels
           - Profile Intel Mac
 
@@ -29,8 +29,8 @@ jobs:
             || inputs.targets == 'Linux and both Windows builds' && '["ubuntu-latest","windows-latest","windows-11-arm"]'
             || inputs.targets == 'Apple Silicon' && '["macos-15"]'
             || inputs.targets == 'Inspect Windows pixels' && '["windows-latest"]'
-            || (inputs.targets == 'Windows x64 and Intel Mac' || inputs.targets == 'Inspect displayed pixels')
-            && '["windows-latest","macos-15-intel"]'
+            || inputs.targets == 'Inspect Mac pixels' && '["macos-15","macos-15-intel"]'
+            || inputs.targets == 'Windows x64 and Intel Mac' && '["windows-latest","macos-15-intel"]'
             || inputs.targets == 'Windows ARM64 and Intel Mac'
             && '["windows-11-arm","macos-15-intel"]'
             || '["ubuntu-latest","windows-latest","macos-15"]') }}
@@ -99,7 +99,7 @@ jobs:
         env:
           GLIDE_TEST_WEBVIEW: '1'
           GLIDE_TEST_WRITE: ${{ matrix.os == 'windows-latest' && '1' || '' }}
-          GLIDE_TEST_STRIP: ${{ inputs.targets == 'Inspect displayed pixels' && runner.os == 'macOS' && '1' || '' }}
+          GLIDE_TEST_STRIP: ${{ inputs.targets == 'Inspect Mac pixels' && runner.os == 'macOS' && '1' || '' }}
           GLIDE_PROFILE_RENDER: ${{ inputs.targets == 'Profile Intel Mac' && '1' || '' }}
       - if: "!cancelled() && inputs.targets == 'Inspect Windows pixels'"
         name: Probe the disposable WebView2 client independently

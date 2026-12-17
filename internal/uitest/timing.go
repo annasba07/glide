@@ -61,6 +61,8 @@ func (r Report) Check(t *testing.T, label string, n int, form, edit bool) {
 	t.Logf("%s idle two frames n=%d p50=%.1f p95=%.1f max=%.1f ms", label, len(r.Idle), r.Idle[11], r.Idle[22], r.Idle[23])
 	for _, name := range names {
 		var feedback, result, paint []float64
+		var slowest Sample
+		index := 0
 		for _, s := range r.Samples {
 			if s.Case != name {
 				continue
@@ -71,6 +73,13 @@ func (r Report) Check(t *testing.T, label string, n int, form, edit bool) {
 			feedback = append(feedback, s.Feedback)
 			result = append(result, s.Result)
 			paint = append(paint, s.Paint)
+			if s.Paint > slowest.Paint {
+				slowest, index = s, len(paint)
+			}
+		}
+		if slowest.Paint >= 100 {
+			t.Logf("%s %s slowest trial %d feedback=%.1f result=%.1f paint=%.1f ms", label, name, index,
+				slowest.Feedback, slowest.Result, slowest.Paint)
 		}
 		trials := n
 		switch name {

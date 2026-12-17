@@ -78,6 +78,6 @@ go mod download
 GLIDE_TRIALS=100 bash tools/verify/run.sh
 ```
 
-For native tests use **Actions → Verify Glide → Run workflow** on a disposable runner. Select **Inspect displayed pixels** for Windows x64 and Intel Mac with the Mac observer. The hosted Windows write test accepts only the synthetic test parent's exact window class and process. The normal app contains no benchmark controls. No microphone or real desktop model endpoint is involved.
+For native tests use **Actions → Verify Glide → Run workflow** on a disposable runner. Select **Inspect Mac pixels** to sample the generated checklist on Intel and Apple Silicon. Select **Linux and both Windows builds** to include the cross-process form test on Windows x64. The hosted Windows write test accepts only the synthetic test parent's exact window class and process. The normal app contains no benchmark controls. No microphone or real desktop model endpoint is involved.
 
 Each run reports click to first feedback, matching interface state and a conservative presentation estimate. The latter includes image decoding where relevant and two animation frames. A frame callback is a chance to present content. Only the independent window and X11 observers look at displayed pixels. Neither measures light from a physical panel. The nearest-rank p95 threshold is strictly below 100 ms per interaction. Slow samples are retained. A missing state, wrong result, incomplete sample set or budget miss fails verification.
