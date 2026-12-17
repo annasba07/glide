@@ -21,10 +21,15 @@ type Report struct {
 
 // Check uses the nearest-rank percentile. Every sample, including each
 // window's first interaction, contributes to both the tail and miss count.
-func (r Report) Check(t *testing.T, label string, n int) {
+func (r Report) Check(t *testing.T, label string, n int, form bool) {
 	t.Helper()
-	names := []string{"one", "three", "review", "approve", "decline", "stop"}
-	if r.Error != "" || len(r.Samples) != 8*n || n < 1 {
+	names := []string{"one", "three", "review", "approve", "decline", "stop", "consent", "planning", "cancel"}
+	want := 8*n + 3*min(n, 20)
+	if form {
+		names = append(names, "field")
+		want += n
+	}
+	if r.Error != "" || len(r.Samples) != want || n < 1 {
 		t.Fatalf("%s measurement failed after %d samples: %s", label, len(r.Samples), r.Error)
 	}
 	if len(r.Idle) != 24 {
@@ -46,8 +51,11 @@ func (r Report) Check(t *testing.T, label string, n int) {
 			paint = append(paint, s.Paint)
 		}
 		trials := n
-		if name == "review" {
+		switch name {
+		case "review":
 			trials *= 3
+		case "consent", "planning", "cancel":
+			trials = min(n, 20)
 		}
 		if len(feedback) != trials {
 			t.Fatal("incomplete sample set", name)

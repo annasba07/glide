@@ -24,7 +24,7 @@ func TestPreview(t *testing.T) {
 	if os.Getenv("GLIDE_UI_PREVIEW") != "1" {
 		t.Skip("set GLIDE_UI_PREVIEW=1 for browser UI testing")
 	}
-	server, stop := practiceServer(t, http.NewServeMux())
+	server, stop := practiceServer(t, http.NewServeMux(), "")
 	fmt.Println("Practice preview", server.URL)
 	select {
 	case <-stop:
@@ -33,7 +33,7 @@ func TestPreview(t *testing.T) {
 	}
 }
 
-func practiceServer(t *testing.T, mux *http.ServeMux) (*httptest.Server, <-chan struct{}) {
+func practiceServer(t *testing.T, mux *http.ServeMux, pendingURL string) (*httptest.Server, <-chan struct{}) {
 	t.Helper()
 	mux.Handle("/", http.FileServer(http.Dir("../../cmd/glide-desktop/ui")))
 	mux.HandleFunc("/wails/runtime.js", func(w http.ResponseWriter, r *http.Request) {
@@ -73,7 +73,14 @@ func practiceServer(t *testing.T, mux *http.ServeMux) (*httptest.Server, <-chan 
 			write(s.Preview(r.Context(), Practice, string(args[1]) == "true"))
 		case "Check", "Run":
 			var d Start
-			if len(args) != 1 || json.Unmarshal(args[0], &d) != nil || d.Window != Practice || d.UseModel || d.Provider.Key != "" {
+			if len(args) != 1 || json.Unmarshal(args[0], &d) != nil || d.Window != Practice || d.Provider.Key != "" {
+				reject()
+				return
+			}
+			// Only the dedicated benchmark may address its own loopback
+			// stub. The interactive preview still forbids all providers.
+			if d.UseModel && (pendingURL == "" || d.Provider.Base != pendingURL || d.Provider.Kind != "ollama" ||
+				d.Provider.Model != "glide-cancellation-test" || d.Mode != "ask") {
 				reject()
 				return
 			}

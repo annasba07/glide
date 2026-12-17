@@ -22,6 +22,8 @@ import (
 	"glide/internal/uitest"
 )
 
+var benchmarkWindow func(*testing.T) string
+
 // TestMain keeps the test app on the main OS thread, as required by Cocoa.
 // No test assets or instrumentation are linked into a release binary.
 func TestMain(m *testing.M) {
@@ -46,15 +48,22 @@ func runTestWindow() error {
 	if err != nil {
 		return err
 	}
+	pending := uitest.NewPendingModel()
+	defer pending.Close()
 	script := string(source) + `
 import {Events as TestEvents} from "/wails/runtime.js";
 (() => {
   const nativeReport = data => TestEvents.Emit("glide:measure", data);
+  const openForm = async () => {
+    const form = (await call("Windows")).find(w => w.id === formID);
+    if (!form) throw Error("Missing temporary window");
+    selectWindow(form);
+  };
   const status = () => [document.visibilityState, document.getElementById("heading")?.textContent,
     document.getElementById("loading")?.textContent, document.getElementById("message")?.textContent];
   TestEvents.Emit("glide:progress", status());
   setInterval(() => TestEvents.Emit("glide:progress", status()), 10000);
-` + string(test) + "\n})();"
+` + fmt.Sprintf("const pendingURL = %q, formID = %q;\n", pending.URL, os.Getenv("GLIDE_BENCH_WINDOW")) + string(test) + "\n})();"
 	base := application.BundledAssetFileServer(assets)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" || strings.HasSuffix(r.URL.Path, ".js") {
@@ -103,7 +112,10 @@ import {Events as TestEvents} from "/wails/runtime.js";
 		window.Show()
 		window.Focus()
 	})
-	return app.Run()
+	if err := app.Run(); err != nil {
+		return err
+	}
+	return pending.Verify(20)
 }
 
 func TestPracticeWebView(t *testing.T) {
@@ -114,6 +126,11 @@ func TestPracticeWebView(t *testing.T) {
 	defer cancel()
 	proc := exec.CommandContext(ctx, os.Args[0], "-test.run=^$")
 	proc.Env = append(os.Environ(), "GLIDE_WEBVIEW_CHILD=1", "WEBVIEW2_USER_DATA_FOLDER="+t.TempDir())
+	var formID string
+	if benchmarkWindow != nil {
+		formID = benchmarkWindow(t)
+	}
+	proc.Env = append(proc.Env, "GLIDE_BENCH_WINDOW="+formID)
 	output, err := proc.CombinedOutput()
 	if err != nil {
 		t.Fatalf("test webview failed: %v %s", err, output)
@@ -129,5 +146,5 @@ func TestPracticeWebView(t *testing.T) {
 	if r.Error == "" && len(r.Samples) == 0 {
 		t.Fatalf("no measurements received: %s", output)
 	}
-	r.Check(t, "WebView", 30)
+	r.Check(t, "WebView", 30, formID != "")
 }

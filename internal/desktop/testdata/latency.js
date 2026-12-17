@@ -26,7 +26,8 @@ async function prepare(name) {
   await $("screen").decode();
   const original = $("screen").src;
   const task = $("task");
-  task.value = name !== "three" ? 'check "Camera"' : "Pack everything";
+  task.value = name === "three" ? "Pack everything" : name === "ask" ?
+    "What is left to pack?" : 'check "Camera"';
   task.dispatchEvent(new Event("input"));
   await nextPaint();
   if ($("run").disabled || $("run").hidden) throw Error("run unavailable");
@@ -57,6 +58,23 @@ async function tap(name, button, original) {
   const paint = await nextPaint();
   return {case:name, feedback:(await response) - start, result:result - start, paint:paint - start};
 }
+function chooseMode(name) {
+  $("mode").click();
+  const mode = [...$("modeChoices").querySelectorAll("button")].find(b =>
+    b.querySelector("b").textContent === name);
+  mode.click();
+}
+
+async function pendingStep(name, button, condition) {
+  const heading = $("heading").textContent;
+  const start = performance.now();
+  $(button).click();
+  const response = until(() => $("heading").textContent !== heading, name + " feedback").then(nextPaint);
+  const result = await until(condition, name);
+  if (name === "field") await $("screen").decode();
+  const paint = await nextPaint();
+  return {case:name, feedback:(await response) - start, result:result - start, paint:paint - start};
+}
 async function run() {
   const samples = [], idle = [];
   let error = "";
@@ -80,10 +98,7 @@ async function run() {
         samples.push(await tap(name, "run", await prepare(name)));
       }
     }
-    $("mode").click();
-    const review = [...$("modeChoices").querySelectorAll("button")].find(b =>
-      b.querySelector("b").textContent === "Review");
-    review.click();
+    chooseMode("Review");
     // Measure each user decision separately. No human think time or
     // extra delays are charged to the app. Use a fresh list every time.
     for (let i = 0; i < n; i++) {
@@ -103,6 +118,43 @@ async function run() {
         throw Error("Missing latency in Run details for " + label);
     }
     stats.open = false;
+    // Use the production transport with a loopback-only blocked endpoint.
+    // The visual task is synthetic and no provider settings are saved.
+    const settings = await import("./settings.js");
+    const saved = {...settings.prefs};
+    Object.assign(settings.prefs, {
+      kind:"ollama", model:"glide-cancellation-test", useModel:true, base:pendingURL, key:""
+    });
+    chooseMode("Ask");
+    for (let i = 0; i < Math.min(n, 20); i++) {
+      const original = await prepare("ask");
+      samples.push(await pendingStep("consent", "run", () =>
+        $("consent").open && $("recipient").textContent.includes(pendingURL)));
+      samples.push(await pendingStep("planning", "allow", () =>
+        !$("stop").hidden && $("steps").textContent.includes("Waiting for the vision model")));
+      samples.push(await pendingStep("cancel", "stop", () =>
+        $("heading").textContent === "Stopped" && !$("task").disabled));
+      if ($("screen").src !== original || $("steps").children.length !== 0 || !$("approval").hidden)
+        throw Error("Unexpected input while cancelling a read-only question");
+    }
+    Object.assign(settings.prefs, saved);
+    if (typeof formID === "string" && formID) {
+      await openForm();
+      await until(() => !$("refresh").disabled && !$("frame").hidden, "temporary form");
+      if ($("mode").firstElementChild.textContent !== "Guide") throw Error("Expected read-only Guide");
+      for (let i = 0; i < n; i++) {
+        $("task").value = 'fill "Destination" with "Valencia ' + i + '"';
+        $("task").dispatchEvent(new Event("input"));
+        await nextPaint();
+        samples.push(await pendingStep("field", "run", () =>
+          !$("task").disabled && !$("summary").hidden));
+        if ($("heading").textContent !== "Next step" ||
+            !$("summary").textContent.includes("Destination") ||
+            !$("summary").textContent.includes("Valencia " + i) ||
+            !$("approval").hidden || $("steps").children.length !== 0)
+          throw Error("Invalid field suggestion " + $("summary").textContent);
+      }
+    }
     // Measure idle two-frame cadence separately after all trials. Never
     // subtract it from a timing or discard a slow user interaction.
     for (let i = 0; i < 24; i++) {

@@ -38,13 +38,21 @@ func TestFeedbackLatency(t *testing.T) {
 		t.Fatal(err)
 	}
 	html = bytes.Replace(html, []byte("</head>"), []byte(`<script type="module" src="/latency.js"></script></head>`), 1)
+	pending := uitest.NewPendingModel()
+	defer pending.Close()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		_, _ = w.Write(html)
 	})
 	mux.HandleFunc("GET /latency.js", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFile(w, r, "testdata/latency.js")
+		w.Header().Set("Content-Type", "text/javascript")
+		script, err := os.ReadFile("testdata/latency.js")
+		if err != nil {
+			http.Error(w, "missing benchmark", 500)
+			return
+		}
+		fmt.Fprintf(w, "const pendingURL = %q;\n%s", pending.URL, script)
 	})
 	received := make(chan uitest.Report, 1)
 	mux.HandleFunc("POST /latency", func(w http.ResponseWriter, r *http.Request) {
@@ -58,7 +66,7 @@ func TestFeedbackLatency(t *testing.T) {
 		default:
 		}
 	})
-	server, _ := practiceServer(t, mux)
+	server, _ := practiceServer(t, mux, pending.URL)
 	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Minute)
 	defer cancel()
 	url := fmt.Sprintf("%s/?trials=%d", server.URL, n)
@@ -84,7 +92,12 @@ func TestFeedbackLatency(t *testing.T) {
 		t.Fatal(ctx.Err())
 	case data = <-received:
 	}
-	data.Check(t, "Firefox", n)
+	if data.Error == "" {
+		if err := pending.Verify(min(n, 20)); err != nil {
+			t.Error(err)
+		}
+	}
+	data.Check(t, "Firefox", n, false)
 	if testing.Verbose() && strings.EqualFold(os.Getenv("GLIDE_RAW_TIMINGS"), "1") {
 		_ = json.NewEncoder(os.Stdout).Encode(data.Samples)
 	}

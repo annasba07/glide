@@ -20,7 +20,7 @@ jobs:
       matrix:
         os: >-
           ${{ fromJSON(inputs.targets == 'Windows ARM64 and Intel Mac'
-            && '["windows-11-arm","macos-15-intel"]'
+            && '["windows-11-arm","macos-26-intel"]'
             || '["ubuntu-latest","windows-latest","macos-26"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
