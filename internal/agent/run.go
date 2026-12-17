@@ -432,8 +432,13 @@ func (r *run) review(a Action) (bool, error) {
 				return false, err
 			}
 		}
-		if err := r.checkLabel(a); err != nil {
-			return false, err
+		// A field edit checks the whole group on activation, after the
+		// pixel check and immediately before setting its value. A changed
+		// preview still requires another group check before reapproval.
+		if r.fields == nil {
+			if err := r.checkLabel(a); err != nil {
+				return false, err
+			}
 		}
 		check, err := r.capture(r.frame)
 		if err != nil {
@@ -538,7 +543,7 @@ func (r *run) dispatch(a Action) (bool, error) {
 	}
 	t := time.Now()
 	if r.fields != nil {
-		err = r.target.(FieldTarget).ReplaceField(r.ctx, r.frame, r.fields.expect[r.fields.index], a.Text)
+		err = r.target.(FieldTarget).ReplaceField(r.ctx, r.frame, slices.Clone(r.fields.expect), r.fields.index, a.Text)
 	} else if keyboardAction(a) && r.keyboard.reader != nil {
 		err = r.keyboard.reader.ApplyKeyboard(r.ctx, r.frame, a, r.keyboard.before)
 	} else {

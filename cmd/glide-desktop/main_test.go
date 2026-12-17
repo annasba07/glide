@@ -69,8 +69,8 @@ func TestOneShotReviewFocus(t *testing.T) {
 		t.Fatal("repeated or superseded activation")
 	}
 	f.replace("closing")
-	f.replace("")
-	if f.consume("closing") {
+	f.close()
+	if f.consume("closing") || f.replace("late") || f.consume("late") {
 		t.Fatal("late activation")
 	}
 }

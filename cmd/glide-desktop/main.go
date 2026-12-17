@@ -27,11 +27,22 @@ var assets embed.FS
 type reviewFocus struct {
 	mu      sync.Mutex
 	pending string
+	closed  bool
 }
 
-func (f *reviewFocus) replace(token string) {
+func (f *reviewFocus) replace(token string) bool {
 	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closed {
+		return false
+	}
 	f.pending = token
+	return true
+}
+
+func (f *reviewFocus) close() {
+	f.mu.Lock()
+	f.closed, f.pending = true, ""
 	f.mu.Unlock()
 }
 
@@ -59,17 +70,21 @@ func publisher(app *application.App, window *application.WebviewWindow) func(des
 				restore(token)
 			}
 		})
-		window.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) { focus.replace("") })
+		window.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) { focus.close() })
 	}
 	return func(u desktop.Update) {
-		focus.replace("")
+		if !focus.replace("") {
+			return
+		}
 		if !u.Practice {
 			field := runtime.GOOS == "windows" && u.Source == "field"
 			switch {
 			case field && u.Stats.Applied > 0 && (u.Stage == "observed" || u.Stage == "approval" || u.Stage == "interrupted"):
 				token := rand.Text()
 				u.FocusToken = token
-				focus.replace(token)
+				if !focus.replace(token) {
+					return
+				}
 				time.AfterFunc(40*time.Millisecond, func() { restore(token) })
 			case u.Stage == "approval" || !field && u.Stage == "applied":
 				focusReview(window)

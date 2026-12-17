@@ -10,6 +10,7 @@ import (
 	"slices"
 	"testing"
 	"time"
+	"unsafe"
 
 	"glide/internal/agent"
 	"glide/internal/uitest"
@@ -82,6 +83,9 @@ func TestNestedWindowsForms(t *testing.T) {
 		}
 	}
 	compare()
+	t.Run("Costs", func(t *testing.T) {
+		profileNested(t, w, fixture.Fields[:3])
+	})
 	run := func(mode agent.Mode, i int) (agent.Result, time.Duration) {
 		task := fmt.Sprintf(`fill "Region" with "North %d" then fill "Destination" with "Initial" then fill "Hotel" with "Café %d"`, i, i)
 		var interval time.Duration
@@ -142,6 +146,49 @@ func TestNestedWindowsForms(t *testing.T) {
 		t.Error("Nested form missed the 100 ms p95 budget")
 	}
 	t.Logf("Nested Windows Forms pairs n=%d slowest decision per pair p50=%s p95=%s max=%s (engine only)", len(durations), durations[9], durations[18], durations[19])
+}
+
+// Measure the COM work in a single scan without reading any protected,
+// disabled or unrequested value. All handles belong to this fixture.
+func profileNested(t *testing.T, w *Window, requested []uintptr) {
+	var objects, names, values, release time.Duration
+	err := w.withUIA(t.Context(), func(_ *wincom.Object) error {
+		iid, err := windows.GUIDFromString("{618736E0-3C3D-11CF-810C-00AA00389B71}")
+		if err != nil {
+			return err
+		}
+		for range 20 {
+			for _, handle := range w.classicEdits() {
+				start := time.Now()
+				var obj *wincom.Object
+				hr, _, _ := objectForWindow.Call(handle, 0xfffffffc, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&obj)))
+				if int32(hr) < 0 || obj == nil {
+					return agent.ErrField
+				}
+				objects += time.Since(start)
+				ref := classicField{obj, handle}
+				start = time.Now()
+				_, err = ref.text(10)
+				names += time.Since(start)
+				if err == nil && slices.Contains(requested, handle) {
+					start = time.Now()
+					_, err = ref.read()
+					values += time.Since(start)
+				}
+				start = time.Now()
+				ref.release()
+				release += time.Since(start)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("Nested mean per scan objects=%s names=%s values=%s release=%s", objects/20, names/20, values/20, release/20)
 }
 
 func TestFormClass(t *testing.T) {

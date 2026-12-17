@@ -22,12 +22,13 @@ type Field struct {
 }
 
 // FieldTarget must read only the requested, unique, enabled non-password
-// text fields, in request order. ReplaceField must recheck the exact field
-// and previous value before a single native assignment. No keyboard fallback.
+// text fields, in request order. After activation ReplaceField must compare
+// the entire ordered snapshot, including skipped fields, against fresh state.
+// Only the indexed value may be assigned, once. No keyboard fallback.
 type FieldTarget interface {
 	Target
 	Fields(context.Context, *Frame, []string) ([]Field, error)
-	ReplaceField(context.Context, *Frame, Field, string) error
+	ReplaceField(context.Context, *Frame, []Field, int, string) error
 }
 
 // A platform can expose the content area of a native form as its own

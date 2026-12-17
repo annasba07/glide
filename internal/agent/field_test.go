@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"image"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -41,12 +42,20 @@ func (d *form) Fields(ctx context.Context, f *Frame, labels []string) ([]Field, 
 	}
 	return result, ctx.Err()
 }
-func (d *form) ReplaceField(ctx context.Context, f *Frame, expected Field, value string) error {
-	if ctx.Err() != nil {
-		return ctx.Err()
+func (d *form) ReplaceField(ctx context.Context, f *Frame, group []Field, index int, value string) error {
+	var labels []string
+	for _, field := range group {
+		labels = append(labels, field.Label)
+	}
+	fresh, err := d.Fields(ctx, f, labels)
+	if err != nil {
+		return err
+	}
+	if index < 0 || index >= len(group) || !slices.Equal(fresh, group) {
+		return ErrStale
 	}
 	for i, el := range d.controls {
-		if el != expected {
+		if el != group[index] {
 			continue
 		}
 		d.writes = append(d.writes, el.Label)
@@ -163,6 +172,29 @@ func TestFieldGuards(t *testing.T) {
 				t.Fatal(res, err, d.writes)
 			}
 		})
+	}
+}
+
+func TestFieldGroupCheckedAtDispatch(t *testing.T) {
+	// Simulate a field whose value changes invisibly after the last
+	// capture. The already matching field must still veto a write.
+	for _, change := range []bool{true, false} {
+		d := newForm()
+		res, err := Run(t.Context(), d, nil, formTask, Options{Mode: Review}, Hooks{
+			Confirm: yes,
+			Notify: func(e Event) {
+				if e.Stage == "acting" && change {
+					d.controls[2].Digest = digest("changed on activation")
+				}
+			},
+		})
+		if change {
+			if !errors.Is(err, ErrStale) || len(d.writes) != 0 || res.Stats.Applied != 0 {
+				t.Fatal("wrote despite a changed companion", err, d.writes, res)
+			}
+		} else if err != nil || d.readCount != 5 || res.Stats.Verified != 2 {
+			t.Fatal("expected one preflight, two dispatch checks and two readbacks", d.readCount, res, err)
+		}
 	}
 }
 

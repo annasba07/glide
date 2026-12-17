@@ -24,7 +24,8 @@ type fieldRef interface {
 type fieldQuery struct {
 	fields      []agent.Field
 	refs        []fieldRef
-	expected    *agent.Field
+	expected    []agent.Field
+	indexToSet  int
 	replacement string
 }
 
@@ -82,11 +83,17 @@ func (q *fieldQuery) finish(ctx context.Context, w *Window, area image.Rectangle
 	if slices.Contains(q.refs, nil) {
 		return agent.ErrField
 	}
-	for i, ref := range q.refs {
+	// During a write, read the selected control last so no other
+	// external value lookup intervenes between that read and dispatch.
+	for j := range q.refs {
+		i := j
+		if q.expected != nil {
+			i = (q.indexToSet + 1 + j) % len(q.refs)
+		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		value, err := ref.read()
+		value, err := q.refs[i].read()
 		if err != nil || strings.ContainsRune(value, '\uFFFD') || value != "" && !agent.CleanText(value, agent.MaxText) {
 			return agent.ErrField
 		}
@@ -95,17 +102,17 @@ func (q *fieldQuery) finish(ctx context.Context, w *Window, area image.Rectangle
 	if q.expected == nil {
 		return ctx.Err()
 	}
-	if len(q.fields) != 1 || q.fields[0] != *q.expected {
+	if !slices.Equal(q.fields, q.expected) {
 		return agent.ErrStale
 	}
-	rect := q.fields[0].Bounds
+	rect := q.fields[q.indexToSet].Bounds
 	if err := w.verifyEdit(ctx, area, rect.Min.Add(rect.Size().Div(2))); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return q.refs[0].set(q.replacement)
+	return q.refs[q.indexToSet].set(q.replacement)
 }
 
 func (w *Window) Fields(parent context.Context, frame *agent.Frame, labels []string) ([]agent.Field, error) {
@@ -126,23 +133,32 @@ func (w *Window) Fields(parent context.Context, frame *agent.Frame, labels []str
 
 // Replacement is synchronous. No detached lookup worker can deliver a
 // delayed edit. A provider already inside SetValue may finish after Stop.
-func (w *Window) ReplaceField(parent context.Context, frame *agent.Frame, expected agent.Field, value string) error {
+func (w *Window) ReplaceField(parent context.Context, frame *agent.Frame, expected []agent.Field, index int, value string) error {
 	if err := parent.Err(); err != nil {
 		return err
 	}
-	if !w.valid() || frame == nil || expected.Bounds.Empty() || !expected.Bounds.In(frame.Screen) {
+	if !w.valid() || frame == nil {
 		return errMissing
 	}
-	a := agent.Action{Op: "fill", Field: expected.Label, Text: value}
+	if index < 0 || index >= len(expected) || len(expected) > 5 {
+		return agent.ErrField
+	}
+	labels := make([]string, len(expected))
+	for i, f := range expected {
+		if f.Bounds.Empty() || !f.Bounds.In(frame.Screen) || f.Identity == "" || f.Digest == [sha256.Size]byte{} {
+			return agent.ErrField
+		}
+		labels[i] = f.Label
+	}
+	a := agent.Action{Op: "fill", Field: labels[index], Text: value}
 	if err := a.Validate(); err != nil {
 		return err
 	}
-	q, err := newFieldQuery([]string{expected.Label})
+	q, err := newFieldQuery(labels)
 	if err != nil {
 		return err
 	}
-	q.expected = &expected
-	q.replacement = value
+	q.expected, q.indexToSet, q.replacement = expected, index, value
 	ctx, cancel := context.WithTimeout(parent, 4*time.Second)
 	defer cancel()
 	select {

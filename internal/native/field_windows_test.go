@@ -204,6 +204,21 @@ func TestWindowsForm(t *testing.T) {
 	if windows.GetForegroundWindow() != windows.HWND(handle) {
 		t.Log("fixture is not foreground on this runner, exercising read-only lookup and proposal timing")
 	} else {
+		t.Run("ChangedCompanion", func(t *testing.T) {
+			group := slices.Clone(initial)
+			group[1].Digest = sha256.Sum256([]byte("expected different value"))
+			if err := w.ReplaceField(ctx, f, group, 0, "unexpected"); !errors.Is(err, agent.ErrStale) {
+				t.Fatal("missed a changed companion", err)
+			}
+			if readTestEdit(handle, 50) != "initial" || readTestEdit(handle, 51) != "initial" {
+				t.Fatal("a rejected assignment changed the form")
+			}
+			for _, index := range []int{-1, len(initial)} {
+				if err := w.ReplaceField(ctx, f, initial, index, "unexpected"); !errors.Is(err, agent.ErrField) {
+					t.Fatal("accepted invalid index", index, err)
+				}
+			}
+		})
 		t.Run("Selection", func(t *testing.T) {
 			// Only select a range inside the synthetic child. No OS input.
 			edit, _, _ := user32.NewProc("GetDlgItem").Call(handle, 50)
