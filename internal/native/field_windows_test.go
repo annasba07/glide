@@ -300,14 +300,20 @@ func comparePrints(t *testing.T, w *Window, f *agent.Frame) {
 		modes[j] = make(map[[32]byte]int)
 	}
 	pixels := make([]uint32, dx*dy)
-	for i := range 160 {
+	const captures = 384
+	var baseline []uint32
+	var differences [2]image.Rectangle
+	var roundTrips []time.Duration
+	for i := range 2 * captures {
 		s, err := newSurface(dx, dy)
 		if err != nil {
 			t.Fatal(err)
 		}
 		ok, _, _ := printWindow.Call(w.handle, s.dc, 0)
 		if i%2 == 1 && ok != 0 {
-			ok, _, _ = selectionMessage.Call(w.handle, 0, 0, 0, 0x23, 30, 0)
+			at := time.Now()
+			ok, _, _ = sendWithTimeout.Call(w.handle, 0, 0, 0, 0x23, 25, 0)
+			roundTrips = append(roundTrips, time.Since(at))
 		}
 		gdiFlush.Call()
 		if ok == 0 || !resizeBGR(unsafe.Slice((*uint32)(s.bits), len(pixels)), dx, dy, pixels, dx, dy) {
@@ -316,14 +322,26 @@ func comparePrints(t *testing.T, w *Window, f *agent.Frame) {
 		}
 		s.close()
 		key := sha256.Sum256(unsafe.Slice((*byte)(unsafe.Pointer(&pixels[0])), len(pixels)*4))
+		if i == 0 {
+			baseline = slices.Clone(pixels)
+		} else if modes[i%2][key] == 0 && !slices.Equal(pixels, baseline) {
+			for j, p := range pixels {
+				if p != baseline[j] {
+					x, y := j%dx, j/dx
+					differences[i%2] = differences[i%2].Union(image.Rect(x, y, x+1, y+1))
+				}
+			}
+		}
 		modes[i%2][key]++
 	}
+	slices.Sort(roundTrips)
+	t.Logf("Owner round trip median=%s p95=%s max=%s", roundTrips[captures/2-1], roundTrips[(captures*95-1)/100], roundTrips[captures-1])
 	for i, samples := range modes {
 		majority := 0
 		for _, n := range samples {
 			majority = max(majority, n)
 		}
-		t.Logf("Form capture round-trip=%v n=80 distinct=%d largest group=%d", i == 1, len(samples), majority)
+		t.Logf("Form capture round-trip=%v n=%d distinct=%d largest group=%d delta=%v", i == 1, captures, len(samples), majority, differences[i])
 	}
 }
 

@@ -17,22 +17,23 @@ import (
 )
 
 var (
-	user32       = windows.NewLazySystemDLL("user32.dll")
-	gdi          = windows.NewLazySystemDLL("gdi32.dll")
-	getTitle     = user32.NewProc("GetWindowTextW")
-	getRect      = user32.NewProc("GetWindowRect")
-	isMinimized  = user32.NewProc("IsIconic")
-	isHung       = user32.NewProc("IsHungAppWindow")
-	threadDPI    = user32.NewProc("SetThreadDpiAwarenessContext")
-	printWindow  = user32.NewProc("PrintWindow")
-	createDC     = gdi.NewProc("CreateCompatibleDC")
-	deleteDC     = gdi.NewProc("DeleteDC")
-	createDIB    = gdi.NewProc("CreateDIBSection")
-	selectObject = gdi.NewProc("SelectObject")
-	deleteObject = gdi.NewProc("DeleteObject")
-	getAffinity  = user32.NewProc("GetWindowDisplayAffinity")
-	errBlank     = errors.New("window returned a blank or protected image")
-	gdiFlush     = gdi.NewProc("GdiFlush")
+	user32          = windows.NewLazySystemDLL("user32.dll")
+	gdi             = windows.NewLazySystemDLL("gdi32.dll")
+	getTitle        = user32.NewProc("GetWindowTextW")
+	getRect         = user32.NewProc("GetWindowRect")
+	isMinimized     = user32.NewProc("IsIconic")
+	isHung          = user32.NewProc("IsHungAppWindow")
+	threadDPI       = user32.NewProc("SetThreadDpiAwarenessContext")
+	printWindow     = user32.NewProc("PrintWindow")
+	sendWithTimeout = user32.NewProc("SendMessageTimeoutW")
+	createDC        = gdi.NewProc("CreateCompatibleDC")
+	deleteDC        = gdi.NewProc("DeleteDC")
+	createDIB       = gdi.NewProc("CreateDIBSection")
+	selectObject    = gdi.NewProc("SelectObject")
+	deleteObject    = gdi.NewProc("DeleteObject")
+	getAffinity     = user32.NewProc("GetWindowDisplayAffinity")
+	errBlank        = errors.New("window returned a blank or protected image")
+	gdiFlush        = gdi.NewProc("GdiFlush")
 )
 
 func physicalPixels() func() {
@@ -226,6 +227,15 @@ func (w *Window) render(ctx context.Context, edge int, retry bool) (*agent.Frame
 	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
+	}
+	if flags == 0 {
+		// A classic control may reply while its owner is still painting.
+		// Require one bounded WM_NULL round trip before consuming the DIB.
+		// Stop if the window disappears or stops handling messages.
+		const blockAbortOnHangOrExit = 0x23
+		if ok, _, _ := sendWithTimeout.Call(w.handle, 0, 0, 0, blockAbortOnHangOrExit, 25, 0); ok == 0 {
+			return nil, agent.ErrStale
+		}
 	}
 	after, err := w.bounds()
 	if err != nil || after != area {

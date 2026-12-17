@@ -13,8 +13,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-var selectionMessage = user32.NewProc("SendMessageTimeoutW")
-
 // Read only standard EDIT selection offsets. Never ask the control for
 // its text. Unsupported editors get no caret-based preview refresh.
 func (w *Window) KeyboardFocus(ctx context.Context, f *agent.Frame) (agent.TextFocus, error) {
@@ -64,7 +62,7 @@ func (w *Window) KeyboardFocus(ctx context.Context, f *agent.Frame) (agent.TextF
 	// EM_GETSEL without pointer arguments returns packed 16-bit offsets
 	// or -1 for a selection that does not fit. Never truncate an offset.
 	var result uintptr
-	ok, _, _ = selectionMessage.Call(h, 0x00b0, 0, 0, 0x23, 15, uintptr(unsafe.Pointer(&result)))
+	ok, _, _ = sendWithTimeout.Call(h, 0x00b0, 0, 0, 0x23, 15, uintptr(unsafe.Pointer(&result)))
 	if ok == 0 || uint32(result) == 0xffffffff {
 		return empty, ctx.Err()
 	}
