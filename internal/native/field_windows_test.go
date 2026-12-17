@@ -144,6 +144,7 @@ func TestWindowsForm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Run("CaptureCosts", func(t *testing.T) { profileWindow(t, w, f) })
 	for _, label := range []string{"Private", "Missing", "Repeated", "Disabled", "Read only"} {
 		if _, err := w.Fields(ctx, f, []string{label}); err == nil {
 			t.Errorf("field %s must be blocked", label)
@@ -170,6 +171,7 @@ func TestWindowsForm(t *testing.T) {
 			continue
 		}
 		var times []time.Duration
+		var captureMS, planMS, verifyMS, dispatchMS int64
 		for i := range 24 {
 			value := fmt.Sprintf("Kyōto %d", i)
 			res, elapsed, err := run(mode, value)
@@ -187,9 +189,15 @@ func TestWindowsForm(t *testing.T) {
 			} else if res.State != "suggested" || readTestEdit(handle, 50) != "initial" {
 				t.Fatal("Guide altered the form")
 			}
+			captureMS += res.Stats.CaptureMS
+			planMS += res.Stats.PlanMS
+			verifyMS += res.Stats.VerifyMS
+			dispatchMS += res.Stats.DispatchMS
 			times = append(times, elapsed)
 		}
 		slices.Sort(times)
+		n := int64(len(times))
+		t.Logf("%s mean stage costs capture=%d plan=%d dispatch=%d verify=%d ms", mode, captureMS/n, planMS/n, dispatchMS/n, verifyMS/n)
 		t.Logf("%s Windows form n=%d median=%s p95=%s max=%s", mode, len(times), times[11], times[22], times[23])
 	}
 	runtime.KeepAlive(w)
@@ -200,4 +208,51 @@ func readTestEdit(parent, id uintptr) string {
 	var b [128]uint16
 	user32.NewProc("SendMessageW").Call(handle, 0x000d, uintptr(len(b)), uintptr(unsafe.Pointer(&b[0])))
 	return windows.UTF16ToString(b[:])
+}
+
+// Separate the costs of native primitives on the same test-owned HWND.
+func profileWindow(t *testing.T, w *Window, f *agent.Frame) {
+	defer physicalPixels()()
+	measure := func(name string, fn func()) {
+		var times []time.Duration
+		for range 12 {
+			start := time.Now()
+			fn()
+			times = append(times, time.Since(start))
+		}
+		slices.Sort(times)
+		t.Logf("native cost %s median=%s max=%s", name, times[5], times[11])
+	}
+	measure("bounds", func() {
+		if _, err := w.bounds(); err != nil {
+			t.Fatal(err)
+		}
+	})
+	measure("affinity", func() { var affinity uint32; getAffinity.Call(w.handle, uintptr(unsafe.Pointer(&affinity))) })
+	measure("surface", func() {
+		s, err := newSurface(f.Screen.Dx(), f.Screen.Dy())
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.close()
+	})
+	s, err := newSurface(f.Screen.Dx(), f.Screen.Dy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	for _, flag := range []uintptr{2, 0} {
+		measure(fmt.Sprintf("PrintWindow(%d)", flag), func() {
+			ok, _, _ := printWindow.Call(w.handle, s.dc, flag)
+			if ok == 0 {
+				t.Fatal("fixture draw failed")
+			}
+			gdiFlush.Call()
+		})
+	}
+	measure("field", func() {
+		if _, err := w.Fields(t.Context(), f, []string{"City"}); err != nil {
+			t.Fatal(err)
+		}
+	})
 }

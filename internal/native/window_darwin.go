@@ -84,6 +84,15 @@ var loadApple = sync.OnceValue(func() error {
 })
 
 func class(s string) objc.ID { return objc.ID(objc.GetClass(s)) }
+
+type platformState struct {
+	filter uintptr // retained ScreenCaptureKit content filter, when present
+}
+
+func (s *platformState) close() {
+	*s = platformState{}
+}
+
 func pool() func() {
 	runtime.LockOSThread()
 	p := class("NSAutoreleasePool").Send(sel("new"))

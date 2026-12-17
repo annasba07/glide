@@ -29,9 +29,9 @@ type Window struct {
 }
 
 type windowState struct {
-	mu      sync.Mutex
-	frames  frameStore
-	filter  uintptr // retained ScreenCaptureKit content filter, when present
+	mu     sync.Mutex
+	frames frameStore
+	platformState
 	release func()
 }
 
@@ -46,8 +46,8 @@ func (w *Window) Close() {
 	if w.state.release != nil {
 		w.state.release()
 		w.state.release = nil
-		w.state.filter = 0
 	}
+	w.state.platformState.close()
 }
 
 func makeWindow(handle uintptr, pid uint32, title string) Window {

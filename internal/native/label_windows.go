@@ -177,20 +177,19 @@ func (w *Window) findLabel(ctx context.Context, area image.Rectangle, label stri
 	return w.inspect(ctx, area, label, nil, nil)
 }
 func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string, out *[]agent.Switch, fields *fieldQuery) (image.Rectangle, error) {
-	defer physicalPixels()()
+	var found image.Rectangle
+	err := w.withUIA(ctx, func(api *wincom.Object) error {
+		var err error
+		found, err = w.inspectUIA(ctx, api, area, label, out, fields)
+		return err
+	})
+	return found, err
+}
+
+func (w *Window) inspectUIA(ctx context.Context, api *wincom.Object, area image.Rectangle, label string, out *[]agent.Switch, fields *fieldQuery) (image.Rectangle, error) {
 	if b, err := w.bounds(); err != nil || b != area {
 		return image.Rectangle{}, agent.ErrStale
 	}
-	end, err := wincom.Begin()
-	if err != nil {
-		return image.Rectangle{}, err
-	}
-	defer end()
-	api, err := wincom.Instance("{FF48DBA4-60EF-4201-AA87-54103EEF594E}", "{30CBE57D-D9D0-452A-AB13-7AC5AC4825EE}")
-	if err != nil {
-		return image.Rectangle{}, err
-	}
-	defer api.Release()
 	var root *wincom.Object
 	if err := api.Call(6, "ElementFromHandle", w.handle, uintptr(unsafe.Pointer(&root))); err != nil {
 		return image.Rectangle{}, err

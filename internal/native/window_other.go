@@ -9,6 +9,10 @@ import (
 	"glide/internal/agent"
 )
 
+type platformState struct{}
+
+func (*platformState) close() {}
+
 var unsupported = errors.New("desktop control requires Windows or macOS")
 
 func Windows(context.Context) ([]Window, error)                         { return nil, unsupported }
