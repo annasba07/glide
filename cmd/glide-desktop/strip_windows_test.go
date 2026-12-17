@@ -42,9 +42,11 @@ func sampleStrip(ctx context.Context, id uintptr, x, y, step, height int, seen c
 	}
 	ui := windows.NewLazySystemDLL("user32.dll")
 	gdi := windows.NewLazySystemDLL("gdi32.dll")
+	// Wails pads the bottom of a decorated, frameless client by one
+	// pixel. Its WebView still starts at the client origin.
 	var rect [4]int32
 	if ok, _, _ := ui.NewProc("GetClientRect").Call(id, uintptr(unsafe.Pointer(&rect[0]))); ok == 0 ||
-		int(rect[2]) < x+4 || int(rect[3]) != height {
+		int(rect[2]) < x+4 || int(rect[3]) < height || int(rect[3]) > height+1 {
 		return nil, fmt.Errorf("unexpected client geometry %v, expected height %d", rect, height)
 	}
 	src, _, _ := ui.NewProc("GetDC").Call(id)
