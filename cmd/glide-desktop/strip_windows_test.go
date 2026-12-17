@@ -26,9 +26,9 @@ func testWindowID(w *application.WebviewWindow) uintptr {
 	return uintptr(w.NativeWindow())
 }
 
-// Observe only the seven-pixel strip in this process's own test client.
-// No desktop DC, full screenshot, input or access to the form is needed.
-// A headless session without readable pixels must fail the pixel test.
+// Request the test process's own client through PrintWindow. A very narrow
+// destination bitmap clips output to one strip of the generated image.
+// This is an active redraw request. It can add latency and is not scanout.
 func sampleStrip(ctx context.Context, id uintptr, x, y, step, height int, seen chan<- uitest.Strip) ([]uitest.Strip, error) {
 	if id == 0 || x < 4 || y < 4 || step < 8 || height < 100 || height > 4096 ||
 		step > 512 || y+3*step+4 >= height {
@@ -49,12 +49,7 @@ func sampleStrip(ctx context.Context, id uintptr, x, y, step, height int, seen c
 		int(rect[2]) < x+4 || int(rect[3]) < height || int(rect[3]) > height+1 {
 		return nil, fmt.Errorf("unexpected client geometry %v, expected height %d", rect, height)
 	}
-	src, _, _ := ui.NewProc("GetDC").Call(id)
-	if src == 0 {
-		return nil, errors.New("test client DC unavailable")
-	}
-	defer ui.NewProc("ReleaseDC").Call(id, src)
-	dst, _, _ := gdi.NewProc("CreateCompatibleDC").Call(src)
+	dst, _, _ := gdi.NewProc("CreateCompatibleDC").Call(0)
 	if dst == 0 {
 		return nil, errors.New("test bitmap DC unavailable")
 	}
@@ -75,7 +70,10 @@ func sampleStrip(ctx context.Context, id uintptr, x, y, step, height int, seen c
 	}
 	defer selectObject.Call(dst, old)
 	pix := unsafe.Slice((*byte)(bits), h*7*4)
-	read, flush := gdi.NewProc("BitBlt"), gdi.NewProc("GdiFlush")
+	if ok, _, _ := gdi.NewProc("SetViewportOrgEx").Call(dst, uintptr(3-x), uintptr(3-y), 0); ok == 0 {
+		return nil, errors.New("cannot place test strip")
+	}
+	read, flush := ui.NewProc("PrintWindow"), gdi.NewProc("GdiFlush")
 	var samples []uitest.Strip
 	ticker := time.NewTicker(5 * time.Millisecond)
 	defer ticker.Stop()
@@ -86,7 +84,9 @@ func sampleStrip(ctx context.Context, id uintptr, x, y, step, height int, seen c
 		case <-ticker.C:
 		}
 		f := uitest.Strip{Start: time.Now().UnixMicro()}
-		ok, _, err := read.Call(dst, 0, 0, 7, uintptr(h), src, uintptr(x-3), uintptr(y-3), 0x00cc0020)
+		clear(pix)
+		const clientAndFullContent = 3
+		ok, _, err := read.Call(id, dst, clientAndFullContent)
 		if ok == 0 {
 			return samples, fmt.Errorf("cannot read test strip: %w", err)
 		}

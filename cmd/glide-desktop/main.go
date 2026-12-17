@@ -17,16 +17,21 @@ import (
 //go:embed ui
 var assets embed.FS
 
+// Keep focus restoration on the same event path in the installed app and
+// the disposable end-to-end test. Confirmation must be available after an edit.
+func publishUpdate(app *application.App, window *application.WebviewWindow, u desktop.Update) {
+	if !u.Practice && (u.Stage == "applied" || u.Stage == "approval") {
+		window.Focus()
+	}
+	app.Event.Emit("glide:update", u)
+}
+
 func main() {
 	var app *application.App
 	var window *application.WebviewWindow
 	var hotkey atomic.Bool
 	service := desktop.New(func(u desktop.Update) {
-		if !u.Practice && (u.Stage == "applied" || u.Stage == "approval") {
-			// Restore the review panel before the next observation.
-			window.Focus()
-		}
-		app.Event.Emit("glide:update", u)
+		publishUpdate(app, window, u)
 	}, hotkey.Load)
 	app = application.New(application.Options{
 		Name: "Glide", Description: "A window-scoped voice and screen agent",

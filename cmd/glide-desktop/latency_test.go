@@ -23,6 +23,8 @@ import (
 	"glide/internal/uitest"
 )
 
+const webTrials = 30
+
 var benchmarkWindow func(*testing.T) string
 var readback func(string, int) error
 
@@ -91,18 +93,15 @@ import {Events as TestEvents} from "/wails/runtime.js";
     document.getElementById("loading")?.textContent, document.getElementById("message")?.textContent];
   TestEvents.Emit("glide:progress", status());
   setInterval(() => TestEvents.Emit("glide:progress", status()), 10000);
-` + fmt.Sprintf("const pendingURL = %q, formID = %q, observeNative = %t, writeForm = %t;\n", pending.URL, formID, probe != nil, testFieldWrite()) + string(test) + "\n})();"
+` + fmt.Sprintf("const pendingURL = %q, formID = %q, observeNative = %t, writeForm = %t, nativeTrials = %d;\n", pending.URL, formID, probe != nil, testFieldWrite(), webTrials) + string(test) + "\n})();"
 	base := application.BundledAssetFileServer(assets)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if testFieldWrite() && r.URL.Path == "/test-readback" {
 			n, err := strconv.Atoi(r.URL.Query().Get("n"))
-			if err != nil || n < -1 || n >= 30 || readback(formID, n) != nil {
+			if err != nil || n < -1 || n >= 3*webTrials || readback(formID, n) != nil {
 				http.Error(w, "unexpected edit", http.StatusConflict)
 				return
 			}
-			// Bring the WebView back for the next decision. This takes
-			// place outside the measured interval, after independent checks.
-			window.Focus()
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("Content-Type", "text/plain")
 			_, _ = w.Write([]byte("ok"))
@@ -123,7 +122,7 @@ import {Events as TestEvents} from "/wails/runtime.js";
 		_, _ = w.Write([]byte(script))
 	})
 	var app *application.App
-	s := desktop.New(func(u desktop.Update) { app.Event.Emit("glide:update", u) }, nil)
+	s := desktop.New(func(u desktop.Update) { publishUpdate(app, window, u) }, nil)
 	app = application.New(application.Options{
 		Name: "GlidePracticeTest", LogLevel: slog.LevelError,
 		Services: []application.Service{application.NewService(s)},
@@ -203,7 +202,7 @@ func TestPracticeWebView(t *testing.T) {
 		t.Errorf("test webview failed: %v", runErr)
 	}
 	if watchStrip != nil && os.Getenv("GLIDE_TEST_STRIP") == "1" {
-		r.CheckDisplay(t, strip, 30)
+		r.CheckDisplay(t, strip, webTrials)
 	}
-	r.Check(t, "WebView", 30, formID != "", testFieldWrite())
+	r.Check(t, "WebView", webTrials, formID != "", testFieldWrite())
 }

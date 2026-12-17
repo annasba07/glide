@@ -289,11 +289,10 @@ func readTestEdit(parent, id uintptr) string {
 	return windows.UTF16ToString(b[:])
 }
 
-// Check whether a bounded message round trip improves capture consistency.
+// Check for missing regions in the synthetic form. Seed an alternate
+// surface with a distinct pattern to detect pixels never painted by GDI.
 func comparePrints(t *testing.T, w *Window, f *agent.Frame) {
 	defer physicalPixels()()
-	// Compare identical, untouched controls. Alternate a plain PrintWindow
-	// with a bounded WM_NULL round trip to the owner. Only log counts.
 	dx, dy := f.Screen.Dx(), f.Screen.Dy()
 	var modes [2]map[[32]byte]int
 	for j := range modes {
@@ -303,18 +302,19 @@ func comparePrints(t *testing.T, w *Window, f *agent.Frame) {
 	const captures = 384
 	var baseline []uint32
 	var differences [2]image.Rectangle
-	var roundTrips []time.Duration
+	const sentinel = 0x00ff00ff
 	for i := range 2 * captures {
 		s, err := newSurface(dx, dy)
 		if err != nil {
 			t.Fatal(err)
 		}
-		ok, _, _ := printWindow.Call(w.handle, s.dc, 0)
-		if i%2 == 1 && ok != 0 {
-			at := time.Now()
-			ok, _, _ = sendWithTimeout.Call(w.handle, 0, 0, 0, 0x23, 25, 0)
-			roundTrips = append(roundTrips, time.Since(at))
+		if i%2 == 1 {
+			src := unsafe.Slice((*uint32)(s.bits), len(pixels))
+			for i := range src {
+				src[i] = sentinel
+			}
 		}
+		ok, _, _ := printWindow.Call(w.handle, s.dc, 0)
 		gdiFlush.Call()
 		if ok == 0 || !resizeBGR(unsafe.Slice((*uint32)(s.bits), len(pixels)), dx, dy, pixels, dx, dy) {
 			s.close()
@@ -325,23 +325,34 @@ func comparePrints(t *testing.T, w *Window, f *agent.Frame) {
 		if i == 0 {
 			baseline = slices.Clone(pixels)
 		} else if modes[i%2][key] == 0 && !slices.Equal(pixels, baseline) {
+			var changed, empty, white, seed int
 			for j, p := range pixels {
 				if p != baseline[j] {
+					changed++
+					switch p & 0xffffff {
+					case 0:
+						empty++
+					case 0xffffff:
+						white++
+					case sentinel:
+						seed++
+					}
 					x, y := j%dx, j/dx
 					differences[i%2] = differences[i%2].Union(image.Rect(x, y, x+1, y+1))
 				}
 			}
+			if len(modes[i%2]) < 6 {
+				t.Logf("Redraw delta seeded=%v changed=%d black=%d white=%d untouched=%d", i%2 == 1, changed, empty, white, seed)
+			}
 		}
 		modes[i%2][key]++
 	}
-	slices.Sort(roundTrips)
-	t.Logf("Owner round trip median=%s p95=%s max=%s", roundTrips[captures/2-1], roundTrips[(captures*95-1)/100], roundTrips[captures-1])
 	for i, samples := range modes {
 		majority := 0
 		for _, n := range samples {
 			majority = max(majority, n)
 		}
-		t.Logf("Form capture round-trip=%v n=%d distinct=%d largest group=%d delta=%v", i == 1, captures, len(samples), majority, differences[i])
+		t.Logf("Form capture seeded=%v n=%d distinct=%d largest group=%d delta=%v", i == 1, captures, len(samples), majority, differences[i])
 	}
 }
 

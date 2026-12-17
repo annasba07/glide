@@ -228,15 +228,6 @@ func (w *Window) render(ctx context.Context, edge int, retry bool) (*agent.Frame
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	if flags == 0 {
-		// A classic control may reply while its owner is still painting.
-		// Require one bounded WM_NULL round trip before consuming the DIB.
-		// Stop if the window disappears or stops handling messages.
-		const blockAbortOnHangOrExit = 0x23
-		if ok, _, _ := sendWithTimeout.Call(w.handle, 0, 0, 0, blockAbortOnHangOrExit, 25, 0); ok == 0 {
-			return nil, agent.ErrStale
-		}
-	}
 	after, err := w.bounds()
 	if err != nil || after != area {
 		return nil, agent.ErrStale

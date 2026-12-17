@@ -34,21 +34,24 @@ func (r Report) Check(t *testing.T, label string, n int, form, edit bool) {
 		names = append(names, "field")
 		want += n
 	}
-	refreshes := 0
+	refreshes := map[string]int{}
 	if edit {
-		names = append(names, "field-consent", "field-review", "field-apply")
-		want += 3 * n
+		names = append(names, "field-consent", "field-review", "field-apply",
+			"pair-consent", "pair-review", "pair-next", "pair-finish")
+		want += 7 * n
 		for _, s := range r.Samples {
-			if s.Case == "field-refresh" {
-				refreshes++
+			if s.Case == "field-refresh" || s.Case == "pair-refresh" {
+				refreshes[s.Case]++
 			}
 		}
-		if refreshes > 0 {
-			names = append(names, "field-refresh")
-			want += refreshes
+		for _, name := range []string{"field-refresh", "pair-refresh"} {
+			if count := refreshes[name]; count > 0 {
+				names = append(names, name)
+				want += count
+			}
 		}
 	}
-	if r.Error != "" || len(r.Samples) != want || n < 1 || refreshes > n {
+	if r.Error != "" || len(r.Samples) != want || n < 1 || refreshes["field-refresh"] > n || refreshes["pair-refresh"] > 2*n {
 		t.Fatalf("%s measurement failed after %d samples: %s", label, len(r.Samples), r.Error)
 	}
 	if len(r.Idle) != 24 {
@@ -71,8 +74,8 @@ func (r Report) Check(t *testing.T, label string, n int, form, edit bool) {
 		}
 		trials := n
 		switch name {
-		case "field-refresh":
-			trials = refreshes
+		case "field-refresh", "pair-refresh":
+			trials = refreshes[name]
 		case "review":
 			trials *= 3
 		case "consent", "planning", "cancel":

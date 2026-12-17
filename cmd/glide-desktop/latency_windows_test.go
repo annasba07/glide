@@ -49,7 +49,17 @@ func verifyFixture(id string, trial int) error {
 
 func fixtureValue(child uintptr, trial int) string {
 	if child == 51 && trial >= 0 {
-		return fmt.Sprintf("Valencia %d", trial)
+		return fmt.Sprintf("Valencia %d", min(trial, webTrials-1))
+	}
+	// A pair updates Region first, then Hotel, with an already-correct
+	// Destination in between. Check the partial state before the next edit.
+	if pair := trial - webTrials; pair >= 0 {
+		if child == 50 {
+			return fmt.Sprintf("North %d", pair/2)
+		}
+		if child == 52 && pair > 0 {
+			return fmt.Sprintf("Café %d", (pair-1)/2)
+		}
 	}
 	return "Unchanged"
 }
@@ -142,7 +152,7 @@ func newGuideWindow(t *testing.T) string {
 		t.Cleanup(func() {
 			trial := -1
 			if testFieldWrite() {
-				trial = 29
+				trial = 3*webTrials - 1
 			}
 			for id := uintptr(50); id <= 52; id++ {
 				edit, _, _ := ui.NewProc("GetDlgItem").Call(r.handle, id)

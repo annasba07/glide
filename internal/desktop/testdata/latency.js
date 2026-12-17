@@ -102,7 +102,7 @@ async function pendingStep(name, button, condition) {
   $(button).click();
   const response = until(() => $("heading").textContent !== heading, name + " feedback").then(nextPaint);
   const result = await until(condition, name);
-  if (["field", "field-apply", "field-review"].includes(name)) await $("screen").decode();
+  if ((name.startsWith("pair-") || name.startsWith("field")) && !name.endsWith("consent")) await $("screen").decode();
   const paint = await nextPaint();
   return {case:name, feedback:(await response) - start, result:result - start, paint:paint - start};
 }
@@ -123,7 +123,7 @@ async function run() {
       document.addEventListener("visibilitychange", visible);
       visible();
     });
-    const n = typeof nativeReport === "function" ? 30 : Number(new URL(location.href).searchParams.get("trials"));
+    const n = typeof nativeReport === "function" ? nativeTrials : Number(new URL(location.href).searchParams.get("trials"));
     for (let i = 0; i < n; i++) {
       for (const name of i%2 ? ["three","one"] : ["one","three"]) {
         samples.push(await tap(name, "run", await prepare(name)));
@@ -211,30 +211,50 @@ async function run() {
       chooseMode("Review");
       const reviewable = () => !$("approval").hidden && !$("approve").disabled;
       const finished = () => !$("summary").hidden && !$("task").disabled;
-      for (let i = 0; i < n; i++) {
-        const value = "Valencia " + i;
-        $("task").value = 'fill "Destination" with "' + value + '"';
+      const submit = async (prefix, task) => {
+        $("task").value = task;
         $("task").dispatchEvent(new Event("input"));
         await nextPaint();
-        samples.push(await pendingStep("field-consent", "run", () =>
+        samples.push(await pendingStep(prefix + "-consent", "run", () =>
           $("consent").open && !$("controlNotice").hidden && $("recipient").hidden));
-        samples.push(await pendingStep("field-review", "allow", () => reviewable() || finished()));
+        samples.push(await pendingStep(prefix + "-review", "allow", () => reviewable() || finished()));
+      };
+      const matches = (field, value) => {
+        const command = $("command").textContent;
+        return reviewable() && command.includes('"' + field + '"') && command.includes('"' + value + '"');
+      };
+      const accept = async (name, field, value, index, next) => {
         for (let attempt = 0; ; attempt++) {
-          const command = $("command").textContent;
-          if (!reviewable() || !command.includes('"Destination"') || !command.includes('"' + value + '"'))
-            throw Error("Invalid field review " + i + " " + $("summary").textContent);
-          const row = await pendingStep("field-apply", "approve", () => reviewable() || finished());
-          if (!reviewable()) {
+          if (!matches(field, value))
+            throw Error("Invalid field review " + index + " " + $("summary").textContent);
+          const row = await pendingStep(name, "approve", () => reviewable() || finished());
+          if (!matches(field, value)) {
             samples.push(row);
             break;
           }
           if (attempt) throw Error("Repeated stale preview");
-          samples.push({...row, case:"field-refresh"});
-          await verify(i-1);
+          samples.push({...row, case:name.split("-")[0] + "-refresh"});
+          await verify(index-1);
         }
-        if ($("heading").textContent !== "Verified" || !$("summary").textContent.includes("field values"))
-          throw Error("Unverified form result " + i + " " + $("summary").textContent);
-        await verify(i);
+        if (next ? !matches(...next) :
+              $("heading").textContent !== "Verified" || !$("summary").textContent.includes("field values"))
+          throw Error("Unverified form result " + index + " " + $("summary").textContent);
+        await verify(index);
+      };
+      const command = (field, value) => 'fill "' + field + '" with "' + value + '"';
+      for (let i = 0; i < n; i++) {
+        const value = "Valencia " + i;
+        await submit("field", command("Destination", value));
+        await accept("field-apply", "Destination", value, i);
+      }
+      // Verify a partially completed plan before authorizing its last edit.
+      // Destination must be skipped on every trial and must never change.
+      for (let i = 0; i < n; i++) {
+        const region = ["Region", "North " + i], hotel = ["Hotel", "Café " + i];
+        const unchanged = ["Destination", "Valencia " + (n-1)];
+        await submit("pair", [region, unchanged, hotel].map(p => command(...p)).join(" then "));
+        await accept("pair-next", ...region, n+2*i, hotel);
+        await accept("pair-finish", ...hotel, n+2*i+1);
       }
     }
     // Measure idle two-frame cadence separately after all trials. Never
