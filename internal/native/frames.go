@@ -25,7 +25,7 @@ func (s *frameStore) acquire(width, height int) *image.RGBA {
 	return image.NewRGBA(bounds)
 }
 func (s *frameStore) publish(pix *image.RGBA, screen image.Rectangle) (*agent.Frame, error) {
-	if s.last != nil && s.last.Screen == screen && s.last.Pixels.Rect == pix.Rect && bytes.Equal(s.last.Pixels.Pix, pix.Pix) {
+	if s.last != nil && s.last.Screen == screen && s.last.Pixels().Rect == pix.Rect && bytes.Equal(s.last.Pixels().Pix, pix.Pix) {
 		s.spare = pix
 		return s.last, nil
 	}

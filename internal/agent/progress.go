@@ -23,8 +23,14 @@ func (g *progressGuard) repeated(f *Frame, a Action) bool {
 	if len(g.seen) == 0 {
 		g.seed = maphash.MakeSeed()
 	}
-	key := maphash.Bytes(g.seed, f.Pixels.Pix)
-	size := f.Pixels.Rect.Size()
+	var key uint64
+	size := f.Screen.Size()
+	if f.drawing != nil {
+		key = maphash.Comparable(g.seed, f.drawing.input)
+	} else {
+		key = maphash.Bytes(g.seed, f.pixels.Pix)
+		size = f.pixels.Rect.Size()
+	}
 	for _, prev := range g.seen {
 		if prev.pixels == key && prev.size == size && sameInput(prev.action, a) {
 			return true

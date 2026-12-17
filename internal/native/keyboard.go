@@ -32,7 +32,9 @@ func (w *Window) verifyKeyboard(ctx context.Context, f *agent.Frame, want *agent
 	if err != nil {
 		return err
 	}
-	if want.Identity != "" && (want.Identity != actual.Identity || want.Bounds != actual.Bounds || first && actual != *want) {
+	// A previously unknown focus that becomes an identifiable text box
+	// during activation also differs from the one presented for review.
+	if want.Identity != actual.Identity || want.Bounds != actual.Bounds || first && actual != *want {
 		return agent.ErrStale
 	}
 	return ctx.Err()

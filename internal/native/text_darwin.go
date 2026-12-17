@@ -47,7 +47,7 @@ func recognize(ctx context.Context, f *agent.Frame) ([]agent.TextLine, error) {
 	defer pool()()
 	var buf bytes.Buffer
 	enc := png.Encoder{CompressionLevel: png.BestSpeed}
-	if err := enc.Encode(&buf, f.Pixels); err != nil {
+	if err := enc.Encode(&buf, f.Pixels()); err != nil {
 		return nil, err
 	}
 	data := class("NSData").Send(sel("dataWithBytes:length:"), unsafe.Pointer(&buf.Bytes()[0]), uintptr(buf.Len()))
@@ -89,7 +89,7 @@ func recognize(ctx context.Context, f *agent.Frame) ([]agent.TextLine, error) {
 			continue
 		}
 		line := nsString(candidate.Send(sel("string")))
-		box := visionBox(objc.Send[cgRect](item, sel("boundingBox")), f.Pixels.Rect.Size())
+		box := visionBox(objc.Send[cgRect](item, sel("boundingBox")), f.Pixels().Rect.Size())
 		// Keep low-confidence matches as unusable candidates. A second
 		// uncertain reading of the same label must not remove ambiguity.
 		if objc.Send[float32](candidate, sel("confidence")) < 0.65 {

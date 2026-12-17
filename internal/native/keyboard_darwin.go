@@ -60,11 +60,8 @@ func (w *Window) KeyboardFocus(ctx context.Context, f *agent.Frame) (agent.TextF
 		box.Empty() || !box.In(f.Screen) || (subrole != "" && subrole != "AXSearchField") {
 		return empty, nil
 	}
-	rng := valueAt(info, 7, axType())
-	var sel struct{ start, length int64 }
-	const cfRange = 4
-	if rng == 0 || !axValue(rng, cfRange, unsafe.Pointer(&sel)) ||
-		sel.start < 0 || sel.length < 0 || sel.length > math.MaxInt64-sel.start {
+	start, end, ok := selectionRange(valueAt(info, 7, axType()))
+	if !ok {
 		return empty, nil
 	}
 	root, err := axWindow(ctx, app, f.Screen)
@@ -75,5 +72,17 @@ func (w *Window) KeyboardFocus(ctx context.Context, f *agent.Frame) (agent.TextF
 	if !cfEqual(root, owner) {
 		return empty, errFocus
 	}
-	return agent.TextFocus{Identity: role + "." + id, Bounds: box, Start: sel.start, End: sel.start + sel.length}, ctx.Err()
+	return agent.TextFocus{Identity: role + "." + id, Bounds: box, Start: start, End: end}, ctx.Err()
+}
+
+// AXSelectedTextRange uses a signed CFRange in UTF-16 code units.
+// Offsets are only compared within one control and are never byte indices.
+func selectionRange(value objc.ID) (int64, int64, bool) {
+	var r struct{ start, length int64 }
+	const cfRange = 4
+	if value == 0 || !axValue(value, cfRange, unsafe.Pointer(&r)) ||
+		r.start < 0 || r.length < 0 || r.length > math.MaxInt64-r.start {
+		return 0, 0, false
+	}
+	return r.start, r.start + r.length, true
 }

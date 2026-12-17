@@ -416,3 +416,32 @@ func TestOfflinePracticeReportsBatch(t *testing.T) {
 		}
 	}
 }
+
+// Include the verified changes, final JPEG and IPC response encoding.
+// The initial preview has already been displayed when the user clicks Run.
+func BenchmarkOfflinePractice(b *testing.B) {
+	for _, task := range []string{"Pack the camera", "Pack everything"} {
+		b.Run(task, func(b *testing.B) {
+			s := New(func(Update) {}, nil)
+			d := request()
+			d.Mode, d.Task = "play", task
+			ctx := b.Context()
+			initial, err := s.Preview(ctx, Practice, true)
+			if err != nil {
+				b.Fatal(err)
+			}
+			d.PreviewID = initial.ID
+			b.ReportAllocs()
+			for b.Loop() {
+				s.list.Reset()
+				r, err := s.Run(ctx, d)
+				if err != nil || r.State != "done" || r.Stats.Verified == 0 {
+					b.Fatal(r.Stats, err)
+				}
+				if _, err := json.Marshal(r); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}

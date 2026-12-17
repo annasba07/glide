@@ -53,7 +53,7 @@ func factory(name, iid string) (*wincom.Object, error) {
 
 func softwareBitmap(f *agent.Frame) (*wincom.Object, error) {
 	// OcrEngine expects BGRA8. Never mutate or retain the source pixels.
-	src := f.Pixels.Pix
+	src := f.Pixels().Pix
 	pixels := make([]byte, len(src))
 	for i := 0; i < len(src); i += 4 {
 		pixels[i], pixels[i+1], pixels[i+2], pixels[i+3] = src[i+2], src[i+1], src[i], 255
@@ -75,7 +75,7 @@ func softwareBitmap(f *agent.Frame) (*wincom.Object, error) {
 	defer bitmap.Release()
 	const bgra8, ignoreAlpha = 87, 2
 	var image *wincom.Object
-	bounds := f.Pixels.Rect
+	bounds := f.Pixels().Rect
 	if err := bitmap.Call(10, "CreateCopyWithAlphaFromBuffer", uintptr(unsafe.Pointer(buf)), bgra8, uintptr(bounds.Dx()), uintptr(bounds.Dy()), ignoreAlpha, uintptr(unsafe.Pointer(&image))); err != nil {
 		return nil, err
 	}
@@ -231,7 +231,7 @@ func recognize(ctx context.Context, f *agent.Frame) ([]agent.TextLine, error) {
 			if err := word.Call(6, "OcrWord.BoundingRect", uintptr(unsafe.Pointer(&r))); err != nil {
 				return err
 			}
-			if !(r.W > 0 && r.H > 0 && r.X >= 0 && r.Y >= 0 && r.X+r.W <= float32(f.Pixels.Rect.Dx()) && r.Y+r.H <= float32(f.Pixels.Rect.Dy())) {
+			if !(r.W > 0 && r.H > 0 && r.X >= 0 && r.Y >= 0 && r.X+r.W <= float32(f.Pixels().Rect.Dx()) && r.Y+r.H <= float32(f.Pixels().Rect.Dy())) {
 				return agent.ErrTextUnavailable
 			}
 			box = box.Union(image.Rect(int(r.X), int(r.Y), int(math.Ceil(float64(r.X+r.W))), int(math.Ceil(float64(r.Y+r.H)))))

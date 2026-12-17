@@ -76,7 +76,7 @@ func TestLocalStepsAreIndependent(t *testing.T) {
 			r, err := Run(t.Context(), d, next(clickPlanner), task, Options{Mode: tc.mode}, Hooks{
 				Confirm: func(ctx context.Context, e Event) bool {
 					prompts++
-					if e.LocalSteps != 2 || e.Step != prompts || e.Frame.Pixels.Pix[0] != byte(prompts-1) {
+					if e.LocalSteps != 2 || e.Step != prompts || e.Frame.Pixels().Pix[0] != byte(prompts-1) {
 						t.Error("wrong prompt or frame", e)
 					}
 					return prompts <= tc.approve

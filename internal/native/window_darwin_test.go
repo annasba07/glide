@@ -4,9 +4,12 @@ package native
 
 import (
 	"image"
+	"math"
 	"strings"
 	"testing"
+	"unsafe"
 
+	"github.com/ebitengine/purego"
 	"github.com/ebitengine/purego/objc"
 	"glide/internal/agent"
 )
@@ -61,5 +64,39 @@ func TestAppleBindings(t *testing.T) {
 	}
 	if got := (cgRect{-1200, 0, 1200, 720}).rect(); got != image.Rect(-1200, 0, 0, 720) {
 		t.Error(got)
+	}
+}
+
+func TestAXSelectionRanges(t *testing.T) {
+	if err := loadAX(); err != nil {
+		t.Fatal(err)
+	}
+	defer pool()()
+	var create func(uint32, unsafe.Pointer) objc.ID
+	if err := link(purego.RTLD_DEFAULT, map[string]any{"AXValueCreate": &create}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok := selectionRange(0); ok {
+		t.Fatal("missing selection accepted")
+	}
+	for _, tc := range []struct {
+		kind          uint32
+		start, length int64
+		valid         bool
+	}{
+		{4, 0, 0, true}, {4, 23, 0, true}, {4, 7, 4, true},
+		{4, 1 << 33, 2, true}, {4, -1, 0, false}, {4, 2, -1, false},
+		{4, math.MaxInt64 - 1, 2, false}, {1, 0, 0, false}, // CGPoint
+	} {
+		src := [2]int64{tc.start, tc.length}
+		value := create(tc.kind, unsafe.Pointer(&src))
+		if value == 0 {
+			t.Fatalf("could not create AXValue for %+v", tc)
+		}
+		start, end, ok := selectionRange(value)
+		cfRelease(value)
+		if ok != tc.valid || ok && (start != tc.start || end != tc.start+tc.length) {
+			t.Errorf("selection %+v became %d..%d, valid %t", tc, start, end, ok)
+		}
 	}
 }

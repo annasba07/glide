@@ -452,7 +452,7 @@ func (r *run) review(a Action) (bool, error) {
 		narrow := check.narrowChange(r.frame)
 		namedField := r.fields != nil && needs
 		if namedField {
-			if check.Pixels.Rect != r.frame.Pixels.Rect {
+			if check.Pixels().Rect != r.frame.Pixels().Rect {
 				return false, ErrStale
 			}
 			settled, err := r.capture(check)

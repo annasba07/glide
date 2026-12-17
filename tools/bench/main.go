@@ -47,7 +47,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	img := original.Pixels
+	img := original.Pixels()
 	if *output != "" {
 		if err := os.WriteFile(*output, img.Pix, 0600); err != nil {
 			panic(err)

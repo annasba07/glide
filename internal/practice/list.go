@@ -57,21 +57,36 @@ func (l *List) Capture(ctx context.Context, edge int) (*agent.Frame, error) {
 	if l.frame != nil && l.edge == edge {
 		return l.frame, nil
 	}
-	pixels := render(l.packed)
-	area := pixels.Bounds()
+	// Copy the entire state before releasing the lock. An intermediate
+	// observation can be checked without rasterizing a 3.5 MB image.
+	packed := l.packed
+	area := image.Rect(0, 0, width, height)
 	w, h := agent.Fit(width, height, edge)
-	if w != width {
-		img := image.NewRGBA(image.Rect(0, 0, w, h))
-		draw.ApproxBiLinear.Scale(img, img.Bounds(), pixels, area, draw.Src, nil)
-		pixels = img
+	if w < 1 || h < 1 {
+		return nil, agent.ErrInvalid
 	}
+	f := agent.NewDrawing(area, checklistArt{packed, w, h})
 	l.edge = edge
-	f, err := agent.NewFrame(pixels, area)
 	l.frame = f
 	if l.initial == nil && edge == agent.DefaultEdge && l.packed == start {
 		l.initial = f
 	}
-	return f, err
+	return f, nil
+}
+
+type checklistArt struct {
+	packed [len(names)]bool
+	w, h   int
+}
+
+func (a checklistArt) Draw() *image.RGBA {
+	pixels := render(a.packed)
+	if a.w == width {
+		return pixels
+	}
+	img := image.NewRGBA(image.Rect(0, 0, a.w, a.h))
+	draw.ApproxBiLinear.Scale(img, img.Bounds(), pixels, pixels.Bounds(), draw.Src, nil)
+	return img
 }
 
 func (l *List) FindLabel(ctx context.Context, f *agent.Frame, label string) (image.Rectangle, error) {

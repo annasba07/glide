@@ -186,6 +186,9 @@ func TestWindowsForm(t *testing.T) {
 			if err := w.verifyKeyboard(ctx, f, &observed, true); err != nil {
 				t.Fatal(err)
 			}
+			if err := w.verifyKeyboard(ctx, f, &agent.TextFocus{}, true); err != agent.ErrStale {
+				t.Fatal("newly identified focus accepted", err)
+			}
 			set(3, 3)
 			if err := w.verifyKeyboard(ctx, f, &observed, true); err != agent.ErrStale {
 				t.Fatal("moved insertion point accepted", err)
@@ -263,14 +266,14 @@ func (w *formTrace) Capture(ctx context.Context, edge int) (*agent.Frame, error)
 
 func (w *formTrace) difference() string {
 	a, b := w.first, w.last
-	if a == nil || b == nil || a.Screen != b.Screen || a.Pixels.Rect != b.Pixels.Rect {
+	if a == nil || b == nil || a.Screen != b.Screen || a.Pixels().Rect != b.Pixels().Rect {
 		return "missing frame or geometry change"
 	}
 	var box image.Rectangle
 	n := 0
-	for y := range a.Pixels.Rect.Dy() {
-		for x := range a.Pixels.Rect.Dx() {
-			if a.Pixels.RGBAAt(x, y) != b.Pixels.RGBAAt(x, y) {
+	for y := range a.Pixels().Rect.Dy() {
+		for x := range a.Pixels().Rect.Dx() {
+			if a.Pixels().RGBAAt(x, y) != b.Pixels().RGBAAt(x, y) {
 				n++
 				box = box.Union(image.Rect(x, y, x+1, y+1))
 			}
@@ -286,7 +289,7 @@ func readTestEdit(parent, id uintptr) string {
 	return windows.UTF16ToString(b[:])
 }
 
-// Separate the costs of native primitives on the same test-owned HWND.
+// Check whether a bounded message round trip improves capture consistency.
 func comparePrints(t *testing.T, w *Window, f *agent.Frame) {
 	defer physicalPixels()()
 	// Compare identical, untouched controls. Alternate a plain PrintWindow
@@ -324,6 +327,7 @@ func comparePrints(t *testing.T, w *Window, f *agent.Frame) {
 	}
 }
 
+// Separate the costs of native primitives on the same test-owned HWND.
 func profileWindow(t *testing.T, w *Window, f *agent.Frame) {
 	defer physicalPixels()()
 	measure := func(name string, fn func()) {

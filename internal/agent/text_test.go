@@ -118,8 +118,8 @@ func TestCachedTextUsesFreshScaledPixels(t *testing.T) {
 			t.Fatal(err, a, point, d)
 		}
 	}
-	g, _ := NewFrame(image.NewRGBA(f.Pixels.Rect), origin)
-	g.Pixels.Pix[0]++
+	g, _ := NewFrame(image.NewRGBA(f.Pixels().Rect), origin)
+	g.Pixels().Pix[0]++
 	d.lines = nil
 	if _, _, err := c.locate(t.Context(), d, g, "Search", true); !errors.Is(err, ErrLabelMissing) || d.reads != 2 {
 		t.Fatal(err, d)

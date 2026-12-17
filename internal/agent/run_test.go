@@ -179,7 +179,7 @@ func TestFrameCache(t *testing.T) {
 		t.Fatal("movement ignored")
 	}
 	b.Screen = a.Screen
-	b.Pixels.Pix[7]++
+	b.Pixels().Pix[7]++
 	if a.Equal(b) {
 		t.Fatal("single pixel change ignored")
 	}
@@ -192,7 +192,7 @@ func TestFrameCache(t *testing.T) {
 				return
 			}
 			img, e := jpeg.Decode(base64.NewDecoder(base64.StdEncoding, strings.NewReader(s)))
-			if e != nil || img.Bounds() != a.Pixels.Rect {
+			if e != nil || img.Bounds() != a.Pixels().Rect {
 				t.Errorf("invalid frame %v", e)
 			}
 		})

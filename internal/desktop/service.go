@@ -201,7 +201,7 @@ func screen(f *agent.Frame) (*Image, error) {
 	// WebView IPC twice. It never replaces a capture, raw pixel comparison,
 	// permission check, or approval. No native frame cache survives a run.
 	sum := sha256.Sum256([]byte(encoded))
-	return &Image{JPEG: encoded, ID: base64.RawURLEncoding.EncodeToString(sum[:]), Width: f.Pixels.Rect.Dx(), Height: f.Pixels.Rect.Dy()}, nil
+	return &Image{JPEG: encoded, ID: base64.RawURLEncoding.EncodeToString(sum[:]), Width: f.Pixels().Rect.Dx(), Height: f.Pixels().Rect.Dy()}, nil
 }
 
 func (s *Service) Preview(parent context.Context, id string, reset bool) (*Image, error) {

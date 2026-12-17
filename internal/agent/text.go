@@ -57,7 +57,7 @@ func (c *textCache) locate(ctx context.Context, t Target, f *Frame, label string
 	}
 	var match image.Rectangle
 	found := false
-	pixels := f.Pixels.Bounds()
+	pixels := f.Pixels().Bounds()
 	for _, line := range c.lines {
 		if !strings.EqualFold(strings.TrimSpace(line.Text), label) {
 			continue

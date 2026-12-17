@@ -105,7 +105,7 @@ func TestPracticeResetRetainsOnlyStartingFrame(t *testing.T) {
 		t.Fatal("reset frame mismatch", err)
 	}
 	small, err := l.Capture(ctx, 640)
-	if err != nil || small.Pixels.Bounds().Dx() != 640 || small.Equal(after) {
+	if err != nil || small.Pixels().Bounds().Dx() != 640 || small.Equal(after) {
 		t.Fatal("wrong edge", err)
 	}
 	l.Reset()

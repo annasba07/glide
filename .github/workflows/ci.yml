@@ -10,6 +10,8 @@ on:
           - Linux, Windows x64 and Apple Silicon
           - Windows ARM64 and Intel Mac
           - Windows x64 and Intel Mac
+          - Linux and both Windows builds
+          - Apple Silicon
           - Inspect displayed pixels
           - Profile Intel Mac
 
@@ -23,6 +25,8 @@ jobs:
       matrix:
         os: >-
           ${{ fromJSON(inputs.targets == 'Profile Intel Mac' && '["macos-26-intel"]'
+            || inputs.targets == 'Linux and both Windows builds' && '["ubuntu-latest","windows-latest","windows-11-arm"]'
+            || inputs.targets == 'Apple Silicon' && '["macos-15"]'
             || (inputs.targets == 'Windows x64 and Intel Mac' || inputs.targets == 'Inspect displayed pixels')
             && '["windows-latest","macos-15-intel"]'
             || inputs.targets == 'Windows ARM64 and Intel Mac'

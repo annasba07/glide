@@ -19,7 +19,8 @@ const Quality = 76
 // observations are needed. Screen is in OS input units, including negative
 // display origins. It is intentionally independent of the scaled pixel size.
 type Frame struct {
-	Pixels  *image.RGBA
+	pixels  *image.RGBA
+	drawing *drawing
 	Screen  image.Rectangle
 	once    sync.Once
 	encoded string
@@ -32,7 +33,32 @@ func NewFrame(pixels *image.RGBA, screen image.Rectangle) (*Frame, error) {
 		len(pixels.Pix) != pixels.Stride*pixels.Rect.Dy() {
 		return nil, errors.New("invalid frame geometry")
 	}
-	return &Frame{Pixels: pixels, Screen: screen}, nil
+	return &Frame{pixels: pixels, Screen: screen}, nil
+}
+
+// A drawing is a pure image of a complete, immutable input, such as the
+// practice checklist. It can wait for an actual viewer before allocating
+// pixels. Native screenshots always use NewFrame and have no drawing.
+type drawing struct {
+	input  any
+	render func() *image.RGBA
+}
+
+// NewDrawing is for deterministic art only. Pass a value containing all
+// drawing parameters, including size. The concrete type identifies the artist.
+// Equal values must always draw byte-identical images.
+func NewDrawing[D interface {
+	comparable
+	Draw() *image.RGBA
+}](screen image.Rectangle, input D) *Frame {
+	return &Frame{Screen: screen, drawing: &drawing{input: input, render: sync.OnceValue(input.Draw)}}
+}
+
+func (f *Frame) Pixels() *image.RGBA {
+	if f.drawing != nil {
+		return f.drawing.render()
+	}
+	return f.pixels
 }
 
 // Fit caps the longer dimension, preserving aspect and never upscaling.
@@ -44,12 +70,20 @@ func Fit(width, height, edge int) (int, int) {
 	return max(1, (width*edge+d/2)/d), max(1, (height*edge+d/2)/d)
 }
 
-// Equal compares the whole rendered view, including geometry. The byte
-// comparison has SIMD implementations on supported Go architectures. No
-// perceptual threshold can accidentally hide a small changed control here.
+// Equal compares every byte of a native capture, including geometry.
+// Two drawings can compare their complete inputs without rendering them.
 func (f *Frame) Equal(other *Frame) bool {
-	return f != nil && other != nil && (f == other ||
-		f.Screen == other.Screen && f.Pixels.Rect == other.Pixels.Rect && bytes.Equal(f.Pixels.Pix, other.Pixels.Pix))
+	if f == nil || other == nil || f.Screen != other.Screen {
+		return false
+	}
+	if f == other {
+		return true
+	}
+	if f.drawing != nil && other.drawing != nil {
+		return f.drawing.input == other.drawing.input
+	}
+	a, b := f.Pixels(), other.Pixels()
+	return a.Rect == b.Rect && bytes.Equal(a.Pix, b.Pix)
 }
 
 // The encoder owns its JPEG buffer. Stream that buffer straight into the
@@ -83,7 +117,7 @@ func (b *jpegText) finish() (string, error) {
 func (f *Frame) Base64JPEG() (string, error) {
 	f.once.Do(func() {
 		var buf jpegText
-		f.err = jpegn.Encode(&buf, f.Pixels, &jpegn.EncodeOptions{Quality: Quality})
+		f.err = jpegn.Encode(&buf, f.Pixels(), &jpegn.EncodeOptions{Quality: Quality})
 		if f.err == nil {
 			f.encoded, f.err = buf.finish()
 		}
@@ -96,10 +130,10 @@ func (f *Frame) Base64JPEG() (string, error) {
 // a new review or stop a loop. It never authorizes input or verifies a goal.
 func (f *Frame) narrowChange(other *Frame) bool {
 	if f == nil || other == nil || f == other || f.Screen != other.Screen ||
-		f.Pixels.Rect != other.Pixels.Rect || f.Pixels.Rect.Dx() < 96 || f.Pixels.Rect.Dy() < 72 {
+		f.Pixels().Rect != other.Pixels().Rect || f.Pixels().Rect.Dx() < 96 || f.Pixels().Rect.Dy() < 72 {
 		return false
 	}
-	a, b := f.Pixels, other.Pixels
+	a, b := f.Pixels(), other.Pixels()
 	left, right, first, rows := a.Rect.Dx(), -1, -1, 0
 	for y := range a.Rect.Dy() {
 		begin, end := y*a.Stride, (y+1)*a.Stride

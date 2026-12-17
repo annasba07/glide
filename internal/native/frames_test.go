@@ -29,7 +29,7 @@ func TestFrameStore(t *testing.T) {
 	}
 	changed.Pix[0] = 6
 	second, err := store.publish(changed, area)
-	if err != nil || second == first || first.Pixels.Pix[0] != 5 {
+	if err != nil || second == first || first.Pixels().Pix[0] != 5 {
 		t.Fatal("published pixels mutated", err)
 	}
 	moved := store.acquire(100, 90)

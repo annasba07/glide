@@ -176,10 +176,10 @@ func TestWindowsCapture(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if f.Pixels.Rect != image.Rect(0, 0, width, height) || f.Screen.Dx() != 1600 || f.Screen.Dy() != 900 || f.Pixels.RGBAAt(20, 20).R != 255 {
-				t.Fatalf("unexpected capture %v %v %v", f.Pixels.Rect, f.Screen, f.Pixels.RGBAAt(20, 20))
+			if f.Pixels().Rect != image.Rect(0, 0, width, height) || f.Screen.Dx() != 1600 || f.Screen.Dy() != 900 || f.Pixels().RGBAAt(20, 20).R != 255 {
+				t.Fatalf("unexpected capture %v %v %v", f.Pixels().Rect, f.Screen, f.Pixels().RGBAAt(20, 20))
 			}
-			if f.Pixels.RGBAAt(width-20, 20).R != 0 {
+			if f.Pixels().RGBAAt(width-20, 20).R != 0 {
 				t.Fatal("test pattern scaling or origin is wrong")
 			}
 			if i == 0 {

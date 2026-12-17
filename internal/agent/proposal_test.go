@@ -104,7 +104,7 @@ func TestStaleProposalReplannedOnce(t *testing.T) {
 					return Action{Op: "click", X: 10}, nil
 				}
 				if requests == 2 {
-					if !r.Replanned || len(r.History) > 0 || r.Frame.Pixels.Pix[0] != 1 {
+					if !r.Replanned || len(r.History) > 0 || r.Frame.Pixels().Pix[0] != 1 {
 						t.Fatal("old action or preview reused")
 					}
 					return Action{Op: "click", X: 600}, nil
