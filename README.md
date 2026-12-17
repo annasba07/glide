@@ -8,16 +8,18 @@ Glide is an independent implementation inspired by [Freefall](https://github.com
 
 ## Start here
 
-Download the [v0.2.0 preview](https://github.com/annasba07/glide/releases/tag/v0.2.0) for your processor and extract the ZIP before starting the app. These development builds lack publisher signatures and Apple notarization. Follow your device's software policies. You can also [build from source](#build-from-source).
+**For a quick local response**, try a [named action](#local-commands) in Guide. Open **Run details** to compare initial feedback with the time to a checked result. The [timing tests](docs/latency.md) target a 95th percentile under 100 ms per decision. Some machines and apps exceed it. Open-ended visual tasks can take seconds and completed 15 of 48 unfamiliar-app tests on the latest repeat.
+
+Download the [v0.3.0 preview](https://github.com/annasba07/glide/releases/tag/v0.3.0) for your processor and extract the ZIP before starting the app. These development builds lack publisher signatures and Apple notarization. Follow your device's software policies. You can also [build from source](#build-from-source).
 
 | Platform | Archive | App | CLI |
 | --- | --- | --- | --- |
-| Windows 10/11 x64 | [Glide-Windows-x64.zip](https://github.com/annasba07/glide/releases/download/v0.2.0/Glide-Windows-x64.zip) | `Glide.exe` | `glide-cli.exe` |
-| Windows 11 ARM64 | [Glide-Windows-ARM64.zip](https://github.com/annasba07/glide/releases/download/v0.2.0/Glide-Windows-ARM64.zip) | `Glide.exe` | `glide-cli.exe` |
-| macOS 14+ on Apple Silicon | [Glide-macOS-AppleSilicon.zip](https://github.com/annasba07/glide/releases/download/v0.2.0/Glide-macOS-AppleSilicon.zip) | `Glide.app` | `glide` |
-| macOS 14+ on Intel | [Glide-macOS-Intel.zip](https://github.com/annasba07/glide/releases/download/v0.2.0/Glide-macOS-Intel.zip) | `Glide.app` | `glide` |
+| Windows 10/11 x64 | [Glide-Windows-x64.zip](https://github.com/annasba07/glide/releases/download/v0.3.0/Glide-Windows-x64.zip) | `Glide.exe` | `glide-cli.exe` |
+| Windows 11 ARM64 | [Glide-Windows-ARM64.zip](https://github.com/annasba07/glide/releases/download/v0.3.0/Glide-Windows-ARM64.zip) | `Glide.exe` | `glide-cli.exe` |
+| macOS 14+ on Apple Silicon | [Glide-macOS-AppleSilicon.zip](https://github.com/annasba07/glide/releases/download/v0.3.0/Glide-macOS-AppleSilicon.zip) | `Glide.app` | `glide` |
+| macOS 14+ on Intel | [Glide-macOS-Intel.zip](https://github.com/annasba07/glide/releases/download/v0.3.0/Glide-macOS-Intel.zip) | `Glide.app` | `glide` |
 
-The [source archive](https://github.com/annasba07/glide/releases/download/v0.2.0/Glide-source.zip) includes the desktop app, CLI, tests and build tools. Compare the SHA-256 hash of your ZIP with [SHA256SUMS](https://github.com/annasba07/glide/releases/download/v0.2.0/SHA256SUMS) using `Get-FileHash` in PowerShell or `shasum -a 256` on macOS.
+The [source archive](https://github.com/annasba07/glide/releases/download/v0.3.0/Glide-source.zip) includes the desktop app, CLI, tests and build tools. Compare the SHA-256 hash of your ZIP with [SHA256SUMS](https://github.com/annasba07/glide/releases/download/v0.3.0/SHA256SUMS) using `Get-FileHash` in PowerShell or `shasum -a 256` on macOS.
 
 Windows needs [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/). macOS uses WKWebView. No administrator access is required by Glide. On macOS, an OS prompt may appear when you list or capture real windows. Live control additionally checks Accessibility and Input Monitoring. Only voice recording needs microphone access.
 
@@ -54,7 +56,7 @@ Try `scroll up`, `scroll down`, `page down`, `previous tab`, `next tab`, `zoom i
 
 **Set a specific state** with `check "Camera"` or `uncheck "Passport"`. Quote the exact name. An already matching box requires no click. Combine up to five such requests with `then` to validate all targets before the first change. Keep these separate from other kinds of commands.
 
-**Replace named fields** with `fill "City" with "Kyoto"` or `fill "City" with "Kyoto" then fill "Trip" with "Spring"`. This replaces the entire value in each named text field. Use Guide first to check the proposed edit. Review and Assist require approval for each replacement. Glide checks all requested fields before editing and reads the group back after each change. Already matching fields are skipped. Use up to five separate fields, each with one line of plain text. The app must expose unique, visible, editable fields with stable identifiers. Never use sensitive information. A replacement may trigger an app’s own automatic behavior.
+**Replace named fields** with `fill "City" with "Kyoto"` or `fill "City" with "Kyoto" then fill "Trip" with "Spring"`. This replaces the entire value in each named text field. Use Guide first to check the proposed edit. Review and Assist require approval for each replacement. Glide checks all requested fields before editing and reads the group back after each change. Already matching fields are skipped. Use up to five separate fields, each with one line of plain text. The app must expose unique, visible, editable fields with stable identifiers. On supported Windows forms the preview shows the content area. Glide rechecks the title and window position separately. Never use sensitive information. A replacement may trigger an app’s own automatic behavior.
 
 **Locate text** with `find "Search"`. This is a proposed click. Glide looks for an accessible control, then tries a single matching line of on-device text recognition if the accessible name is missing. Guide marks the spot. Verify it before allowing a live click. A matching line can be plain text. Symbol-only requests require an accessible match. Use `click "Search"` to require an accessible control. On Windows, OCR depends on an available recognition language. On macOS, Glide uses Vision.
 
@@ -112,7 +114,7 @@ A real model request requires `--share`. Live input requires `--control` with `-
 
 ## Build from source
 
-Use [Go](https://go.dev/dl/) 1.26 or later. Clone the repository with Git or extract the [source ZIP](https://github.com/annasba07/glide/releases/download/v0.2.0/Glide-source.zip). If you have already extracted the ZIP, open the `Glide` directory and start with `go mod download`. These commands work in PowerShell and a macOS shell.
+Use [Go](https://go.dev/dl/) 1.26 or later. Clone the repository with Git or extract the [source ZIP](https://github.com/annasba07/glide/releases/download/v0.3.0/Glide-source.zip). If you have already extracted the ZIP, open the `Glide` directory and start with `go mod download`. These commands work in PowerShell and a macOS shell.
 
 ```sh
 git clone https://github.com/annasba07/glide.git
@@ -127,7 +129,7 @@ The last command builds the desktop app, CLI, platform resources and ZIP for the
 
 ## Performance and scope
 
-Glide captures on request. It reuses identical frames, encoded previews and local text recognition within a run. The [latency report](docs/latency.md) separates visible response, completed local work and the time a model takes to answer. The target is under 100 ms at the 95th percentile for local interactions. This is a developer preview and can exceed that target. Vision tasks can take seconds per step.
+Glide captures on request. It reuses identical frames, encoded previews and local text recognition within a run. The [latency report](docs/latency.md) separates visible response, completed local work and the time a model takes to answer. Each approval is timed separately. The app estimates presentation time with two animation callbacks and includes decoding a new preview. Whole-task time includes your decisions.
 
 The [earlier benchmarks](docs/performance.md) compare offline and model performance through v0.2.0. Use Guide first on unfamiliar applications. A model can misunderstand a control or report the wrong result. A **Verified** status applies only to the specific values Glide could check.
 

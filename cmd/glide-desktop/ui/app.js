@@ -334,6 +334,10 @@ function review(e) {
   title.textContent = e.scope ? "Review all proposed changes" : changes.length ?
     "Review change " + e.index + " of " + changes.length : e.localSteps > 1 ?
       "Review action " + e.step + " of " + e.localSteps : "Review this action";
+  if (e.stats.refreshes > (current.refreshes || 0)) {
+    current.refreshes = e.stats.refreshes;
+    title.textContent = "Preview changed. Review this action again.";
+  }
   const source = {ocr:"On-device text recognition", accessibility:"Accessibility", switch:"Switch state", field:"Named text field · Glide will check the result"}[e.source];
   $("command").textContent = e.scope ?
     "Each click still needs your approval." + (e.continue ? " The planner will check for further steps." : "") :
@@ -452,7 +456,8 @@ function applyUpdate(e) {
     case "refresh": marker(); step("Preview changed. Check the new image before approving again."); break;
     case "replan": marker(); step("Window changed. Previous approval discarded."); break;
     case "checking": step("Checking the proposed changes against your request…", true); break;
-    case "verifying": step(e.source === "field" ? "Checking field values…" : "Checking switch states…", true); break;
+    case "verifying": step("Checking switch states…", true); break;
+    case "interrupted":
     case "observed": marker(); step(""); break;
     case "planning": step(isPractice() && !prefs.useModel ? "Checking the list…" : "Waiting for the vision model…", true); break;
     case "approval":
@@ -475,7 +480,10 @@ function applyUpdate(e) {
       break;
     case "acting":
     case "waiting": marker(e.action); step(describe(e.action, e.label), true); break;
-    case "applied": step(describe(e.action, e.label), false); break;
+    case "applied":
+      step(describe(e.action, e.label), false);
+      if (e.source === "field") step("Checking field values…", true);
+      break;
     case "suggested":
       const change = e.changes?.[0];
       const hint = change ? "Turn “" + change.label + "” " + (change.on ? "on." : "off.") : guide(e.action);

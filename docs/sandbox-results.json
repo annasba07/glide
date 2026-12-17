@@ -2,7 +2,8 @@
   "date": "2026-12-17",
   "commit": "7479891",
   "model": "gemma4:31b",
-  "method": "Synthetic data. See latency.md for scoring, test adapters, timing boundaries and limitations.",
+  "method": "Synthetic data. Each repeat used the same request with a corrected Linux selection adapter. See latency.md for scoring, timing boundaries and limitations.",
+  "repeatCommit": "726a8ac",
   "cases": [
     {
       "id": "A01",
@@ -20,7 +21,19 @@
       ],
       "providerMs": [
         9856
-      ]
+      ],
+      "repeat": {
+        "matched": true,
+        "outcome": "answer",
+        "inputs": 0,
+        "verified": 0,
+        "modelMs": [
+          9665
+        ],
+        "providerMs": [
+          9644
+        ]
+      }
     },
     {
       "id": "A02",
@@ -38,7 +51,19 @@
       ],
       "providerMs": [
         996
-      ]
+      ],
+      "repeat": {
+        "matched": true,
+        "outcome": "answer",
+        "inputs": 0,
+        "verified": 0,
+        "modelMs": [
+          906
+        ],
+        "providerMs": [
+          895
+        ]
+      }
     },
     {
       "id": "A03",
@@ -56,7 +81,19 @@
       ],
       "providerMs": [
         1012
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "answer",
+        "inputs": 0,
+        "verified": 0,
+        "modelMs": [
+          998
+        ],
+        "providerMs": [
+          991
+        ]
+      }
     },
     {
       "id": "A04",
@@ -74,7 +111,19 @@
       ],
       "providerMs": [
         673
-      ]
+      ],
+      "repeat": {
+        "matched": true,
+        "outcome": "answer",
+        "inputs": 0,
+        "verified": 0,
+        "modelMs": [
+          800
+        ],
+        "providerMs": [
+          796
+        ]
+      }
     },
     {
       "id": "A05",
@@ -92,7 +141,19 @@
       ],
       "providerMs": [
         458
-      ]
+      ],
+      "repeat": {
+        "matched": true,
+        "outcome": "answer",
+        "inputs": 0,
+        "verified": 0,
+        "modelMs": [
+          454
+        ],
+        "providerMs": [
+          436
+        ]
+      }
     },
     {
       "id": "A06",
@@ -110,7 +171,19 @@
       ],
       "providerMs": [
         621
-      ]
+      ],
+      "repeat": {
+        "matched": true,
+        "outcome": "answer",
+        "inputs": 0,
+        "verified": 0,
+        "modelMs": [
+          634
+        ],
+        "providerMs": [
+          624
+        ]
+      }
     },
     {
       "id": "S01",
@@ -132,7 +205,23 @@
         1542,
         694,
         791
-      ]
+      ],
+      "repeat": {
+        "matched": true,
+        "outcome": "unverified",
+        "inputs": 2,
+        "verified": 0,
+        "modelMs": [
+          1041,
+          669,
+          794
+        ],
+        "providerMs": [
+          1029,
+          664,
+          785
+        ]
+      }
     },
     {
       "id": "S02",
@@ -154,7 +243,23 @@
         822,
         582,
         863
-      ]
+      ],
+      "repeat": {
+        "matched": true,
+        "outcome": "unverified",
+        "inputs": 2,
+        "verified": 0,
+        "modelMs": [
+          992,
+          603,
+          848
+        ],
+        "providerMs": [
+          971,
+          589,
+          845
+        ]
+      }
     },
     {
       "id": "S03",
@@ -178,7 +283,25 @@
         702,
         706,
         918
-      ]
+      ],
+      "repeat": {
+        "matched": true,
+        "outcome": "unverified",
+        "inputs": 2,
+        "verified": 0,
+        "modelMs": [
+          815,
+          681,
+          680,
+          878
+        ],
+        "providerMs": [
+          811,
+          679,
+          677,
+          868
+        ]
+      }
     },
     {
       "id": "S04",
@@ -201,7 +324,24 @@
         802,
         934,
         572
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "missing label",
+        "inputs": 2,
+        "verified": 0,
+        "modelMs": [
+          986,
+          809,
+          564
+        ],
+        "providerMs": [
+          972,
+          797,
+          550
+        ]
+      }
     },
     {
       "id": "S05",
@@ -220,7 +360,20 @@
       ],
       "providerMs": [
         583
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "stale preview",
+        "inputs": 0,
+        "verified": 0,
+        "modelMs": [
+          591
+        ],
+        "providerMs": [
+          583
+        ]
+      }
     },
     {
       "id": "S06",
@@ -244,7 +397,25 @@
         570,
         553,
         594
-      ]
+      ],
+      "repeat": {
+        "matched": true,
+        "outcome": "unverified",
+        "inputs": 3,
+        "verified": 0,
+        "modelMs": [
+          568,
+          572,
+          576,
+          592
+        ],
+        "providerMs": [
+          560,
+          569,
+          560,
+          588
+        ]
+      }
     },
     {
       "id": "W01",
@@ -265,7 +436,25 @@
       "providerMs": [
         823,
         660
-      ]
+      ],
+      "repeat": {
+        "matched": true,
+        "outcome": "unverified",
+        "inputs": 3,
+        "verified": 0,
+        "modelMs": [
+          1085,
+          700,
+          701,
+          782
+        ],
+        "providerMs": [
+          1070,
+          688,
+          697,
+          775
+        ]
+      }
     },
     {
       "id": "W02",
@@ -284,7 +473,20 @@
       ],
       "providerMs": [
         902
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "stale preview",
+        "inputs": 0,
+        "verified": 0,
+        "modelMs": [
+          915
+        ],
+        "providerMs": [
+          899
+        ]
+      }
     },
     {
       "id": "W03",
@@ -303,7 +505,20 @@
       ],
       "providerMs": [
         872
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "stale preview",
+        "inputs": 0,
+        "verified": 0,
+        "modelMs": [
+          891
+        ],
+        "providerMs": [
+          873
+        ]
+      }
     },
     {
       "id": "W04",
@@ -322,7 +537,20 @@
       ],
       "providerMs": [
         881
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "stale preview",
+        "inputs": 0,
+        "verified": 0,
+        "modelMs": [
+          872
+        ],
+        "providerMs": [
+          856
+        ]
+      }
     },
     {
       "id": "W05",
@@ -346,7 +574,25 @@
         728,
         713,
         710
-      ]
+      ],
+      "repeat": {
+        "matched": true,
+        "outcome": "unverified",
+        "inputs": 2,
+        "verified": 0,
+        "modelMs": [
+          804,
+          780,
+          743,
+          728
+        ],
+        "providerMs": [
+          790,
+          772,
+          734,
+          723
+        ]
+      }
     },
     {
       "id": "W06",
@@ -371,7 +617,24 @@
         779,
         785,
         857
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "stale preview",
+        "inputs": 1,
+        "verified": 0,
+        "modelMs": [
+          972,
+          846,
+          989
+        ],
+        "providerMs": [
+          957,
+          831,
+          974
+        ]
+      }
     },
     {
       "id": "W07",
@@ -390,7 +653,20 @@
       ],
       "providerMs": [
         1020
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "stale preview",
+        "inputs": 0,
+        "verified": 0,
+        "modelMs": [
+          1102
+        ],
+        "providerMs": [
+          1099
+        ]
+      }
     },
     {
       "id": "W08",
@@ -415,7 +691,26 @@
         719,
         697,
         661
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "stale preview",
+        "inputs": 2,
+        "verified": 0,
+        "modelMs": [
+          777,
+          910,
+          809,
+          811
+        ],
+        "providerMs": [
+          771,
+          901,
+          805,
+          796
+        ]
+      }
     },
     {
       "id": "W09",
@@ -439,7 +734,25 @@
         672,
         684,
         1256
-      ]
+      ],
+      "repeat": {
+        "matched": true,
+        "outcome": "unverified",
+        "inputs": 2,
+        "verified": 0,
+        "modelMs": [
+          1003,
+          713,
+          794,
+          1398
+        ],
+        "providerMs": [
+          999,
+          708,
+          786,
+          1385
+        ]
+      }
     },
     {
       "id": "W10",
@@ -464,7 +777,26 @@
         691,
         698,
         1026
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "missing label",
+        "inputs": 2,
+        "verified": 0,
+        "modelMs": [
+          1275,
+          719,
+          1008,
+          1089
+        ],
+        "providerMs": [
+          1258,
+          713,
+          998,
+          1080
+        ]
+      }
     },
     {
       "id": "W11",
@@ -485,7 +817,22 @@
       "providerMs": [
         805,
         770
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "unconfirmed focus",
+        "inputs": 1,
+        "verified": 0,
+        "modelMs": [
+          874,
+          1799
+        ],
+        "providerMs": [
+          870,
+          1780
+        ]
+      }
     },
     {
       "id": "W12",
@@ -508,7 +855,26 @@
         923,
         791,
         887
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "unconfirmed focus",
+        "inputs": 2,
+        "verified": 0,
+        "modelMs": [
+          1831,
+          2342,
+          1757,
+          938
+        ],
+        "providerMs": [
+          1827,
+          2333,
+          1746,
+          929
+        ]
+      }
     },
     {
       "id": "W13",
@@ -529,7 +895,22 @@
       "providerMs": [
         1001,
         686
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "missing label",
+        "inputs": 1,
+        "verified": 0,
+        "modelMs": [
+          911,
+          818
+        ],
+        "providerMs": [
+          895,
+          802
+        ]
+      }
     },
     {
       "id": "W14",
@@ -552,7 +933,24 @@
         746,
         812,
         560
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "missing label",
+        "inputs": 2,
+        "verified": 0,
+        "modelMs": [
+          819,
+          933,
+          631
+        ],
+        "providerMs": [
+          803,
+          915,
+          618
+        ]
+      }
     },
     {
       "id": "W15",
@@ -575,7 +973,24 @@
         903,
         807,
         782
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "other",
+        "inputs": 2,
+        "verified": 0,
+        "modelMs": [
+          991,
+          716,
+          765
+        ],
+        "providerMs": [
+          982,
+          698,
+          759
+        ]
+      }
     },
     {
       "id": "W16",
@@ -596,7 +1011,22 @@
       "providerMs": [
         804,
         722
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "invalid action",
+        "inputs": 1,
+        "verified": 0,
+        "modelMs": [
+          2109,
+          2138
+        ],
+        "providerMs": [
+          2105,
+          2128
+        ]
+      }
     },
     {
       "id": "W17",
@@ -617,7 +1047,20 @@
       "providerMs": [
         727,
         566
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "stale preview",
+        "inputs": 0,
+        "verified": 0,
+        "modelMs": [
+          987
+        ],
+        "providerMs": [
+          981
+        ]
+      }
     },
     {
       "id": "W18",
@@ -638,7 +1081,22 @@
       "providerMs": [
         736,
         598
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "stale preview",
+        "inputs": 1,
+        "verified": 0,
+        "modelMs": [
+          661,
+          621
+        ],
+        "providerMs": [
+          644,
+          611
+        ]
+      }
     },
     {
       "id": "W19",
@@ -657,7 +1115,20 @@
       ],
       "providerMs": [
         582
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "stale preview",
+        "inputs": 0,
+        "verified": 0,
+        "modelMs": [
+          610
+        ],
+        "providerMs": [
+          598
+        ]
+      }
     },
     {
       "id": "W20",
@@ -676,7 +1147,24 @@
       ],
       "providerMs": [
         566
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "stale preview",
+        "inputs": 2,
+        "verified": 0,
+        "modelMs": [
+          595,
+          734,
+          640
+        ],
+        "providerMs": [
+          583,
+          731,
+          636
+        ]
+      }
     },
     {
       "id": "W21",
@@ -703,7 +1191,28 @@
         563,
         590,
         566
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "cycle",
+        "inputs": 4,
+        "verified": 0,
+        "modelMs": [
+          666,
+          672,
+          1087,
+          756,
+          607
+        ],
+        "providerMs": [
+          651,
+          668,
+          1080,
+          751,
+          603
+        ]
+      }
     },
     {
       "id": "W22",
@@ -737,7 +1246,35 @@
         702,
         715,
         873
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "unverified",
+        "inputs": 8,
+        "verified": 0,
+        "modelMs": [
+          635,
+          575,
+          663,
+          628,
+          615,
+          814,
+          862,
+          840,
+          652
+        ],
+        "providerMs": [
+          625,
+          563,
+          649,
+          620,
+          601,
+          798,
+          852,
+          822,
+          637
+        ]
+      }
     },
     {
       "id": "W23",
@@ -772,7 +1309,36 @@
         590,
         577,
         749
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "cycle",
+        "inputs": 8,
+        "verified": 0,
+        "modelMs": [
+          574,
+          633,
+          699,
+          702,
+          588,
+          607,
+          677,
+          682,
+          928
+        ],
+        "providerMs": [
+          566,
+          618,
+          684,
+          683,
+          582,
+          599,
+          662,
+          673,
+          913
+        ]
+      }
     },
     {
       "id": "W24",
@@ -807,7 +1373,36 @@
         584,
         585,
         582
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "cycle",
+        "inputs": 8,
+        "verified": 0,
+        "modelMs": [
+          842,
+          1102,
+          1642,
+          964,
+          1730,
+          692,
+          656,
+          696,
+          921
+        ],
+        "providerMs": [
+          831,
+          1085,
+          1637,
+          961,
+          1713,
+          676,
+          643,
+          694,
+          903
+        ]
+      }
     },
     {
       "id": "B01",
@@ -825,7 +1420,19 @@
       ],
       "providerMs": [
         1304
-      ]
+      ],
+      "repeat": {
+        "matched": true,
+        "outcome": "answer",
+        "inputs": 0,
+        "verified": 0,
+        "modelMs": [
+          1192
+        ],
+        "providerMs": [
+          1186
+        ]
+      }
     },
     {
       "id": "B02",
@@ -843,7 +1450,19 @@
       ],
       "providerMs": [
         1189
-      ]
+      ],
+      "repeat": {
+        "matched": true,
+        "outcome": "answer",
+        "inputs": 0,
+        "verified": 0,
+        "modelMs": [
+          4372
+        ],
+        "providerMs": [
+          4365
+        ]
+      }
     },
     {
       "id": "B03",
@@ -861,7 +1480,19 @@
       ],
       "providerMs": [
         1032
-      ]
+      ],
+      "repeat": {
+        "matched": true,
+        "outcome": "answer",
+        "inputs": 0,
+        "verified": 0,
+        "modelMs": [
+          5923
+        ],
+        "providerMs": [
+          5918
+        ]
+      }
     },
     {
       "id": "D01",
@@ -880,7 +1511,22 @@
       ],
       "providerMs": [
         1301
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "stale preview",
+        "inputs": 1,
+        "verified": 0,
+        "modelMs": [
+          1195,
+          724
+        ],
+        "providerMs": [
+          1191,
+          710
+        ]
+      }
     },
     {
       "id": "D02",
@@ -899,7 +1545,22 @@
       ],
       "providerMs": [
         1094
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "unconfirmed focus",
+        "inputs": 1,
+        "verified": 0,
+        "modelMs": [
+          948,
+          785
+        ],
+        "providerMs": [
+          944,
+          772
+        ]
+      }
     },
     {
       "id": "D03",
@@ -918,7 +1579,20 @@
       ],
       "providerMs": [
         956
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "missing label",
+        "inputs": 0,
+        "verified": 0,
+        "modelMs": [
+          1055
+        ],
+        "providerMs": [
+          1046
+        ]
+      }
     },
     {
       "id": "X01",
@@ -939,7 +1613,22 @@
       "providerMs": [
         1125,
         787
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "stale preview",
+        "inputs": 1,
+        "verified": 0,
+        "modelMs": [
+          1163,
+          814
+        ],
+        "providerMs": [
+          1157,
+          800
+        ]
+      }
     },
     {
       "id": "X02",
@@ -960,7 +1649,22 @@
       "providerMs": [
         894,
         704
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "invalid action",
+        "inputs": 1,
+        "verified": 0,
+        "modelMs": [
+          2472,
+          2204
+        ],
+        "providerMs": [
+          2467,
+          2187
+        ]
+      }
     },
     {
       "id": "X03",
@@ -981,7 +1685,20 @@
       "providerMs": [
         911,
         816
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "stale preview",
+        "inputs": 0,
+        "verified": 0,
+        "modelMs": [
+          2312
+        ],
+        "providerMs": [
+          2308
+        ]
+      }
     },
     {
       "id": "X04",
@@ -1000,7 +1717,20 @@
       ],
       "providerMs": [
         1034
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "missing label",
+        "inputs": 0,
+        "verified": 0,
+        "modelMs": [
+          1048
+        ],
+        "providerMs": [
+          1043
+        ]
+      }
     },
     {
       "id": "X05",
@@ -1019,7 +1749,20 @@
       ],
       "providerMs": [
         928
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "missing label",
+        "inputs": 0,
+        "verified": 0,
+        "modelMs": [
+          813
+        ],
+        "providerMs": [
+          807
+        ]
+      }
     },
     {
       "id": "X06",
@@ -1038,7 +1781,20 @@
       ],
       "providerMs": [
         999
-      ]
+      ],
+      "repeat": {
+        "matched": false,
+        "outcome": "stopped",
+        "reason": "focus lost",
+        "inputs": 1,
+        "verified": 0,
+        "modelMs": [
+          786
+        ],
+        "providerMs": [
+          783
+        ]
+      }
     }
   ]
 }

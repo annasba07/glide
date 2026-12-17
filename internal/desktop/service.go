@@ -347,6 +347,15 @@ func (s *Service) Run(parent context.Context, d Start) (Report, error) {
 				return
 			}
 			if !coalesce {
+				// A field request and each decision already have immediate
+				// progress in the WebView. Attach the preview to its review
+				// and publish the write and readback status in one event.
+				if e.Source == "field" {
+					switch e.Stage {
+					case "locating", "acting", "verifying", "refresh":
+						return
+					}
+				}
 				// Synchronous practice resolves these steps in memory. The
 				// preview should travel with the approval itself, not in a
 				// separate earlier event that may arrive after the challenge.
