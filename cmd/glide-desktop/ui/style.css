@@ -228,9 +228,8 @@ input[type=checkbox] { width:15px; height:15px; accent-color:var(--blue); margin
   #message,.error { color:#ffb2bb; }
   dialog::backdrop { background:#090c15a3; }
 }
-/* Keep the changing image separate from the artwork in WKWebView.
-   Wide, blurred shadows are costly on software-rendered Macs. */
-body.mac #stage,body.mac #screen { transform:translateZ(0); }
+/* Use thin outlines in WKWebView. Wide, blurred shadows are costly
+   on software-rendered Macs. Keep the normal composition path. */
 body.mac #frame { box-shadow:none; outline:1px solid #24325824; }
 body.mac dialog { box-shadow:none; outline:1px solid var(--line); }
 body.mac #composer:not(:focus-within),body.mac button:not(:active),body.mac .glass { box-shadow:none; }

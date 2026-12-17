@@ -118,6 +118,9 @@ func sampleStrip(ctx context.Context, number uintptr, x, y, step, height int, se
 			}
 			s.Red[row] = uint8(sum / 49)
 		}
+		if len(samples) == 0 {
+			fmt.Println("First practice strip", s.Red, "relative position", x, y, step, height)
+		}
 		samples = append(samples, s)
 		select {
 		case seen <- s:
