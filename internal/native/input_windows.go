@@ -80,6 +80,7 @@ var winKeys = map[string][]uint16{
 	"tab": {9}, "shift+tab": {16, 9}, "enter": {13}, "space": {32}, "backspace": {8}, "delete": {46},
 	"left": {37}, "right": {39}, "up": {38}, "down": {40}, "home": {36}, "end": {35}, "pageup": {33}, "pagedown": {34},
 	"mod+a": {17, 'A'}, "mod+c": {17, 'C'}, "mod+f": {17, 'F'}, "mod+z": {17, 'Z'},
+	"mod+home": {17, 36}, "mod+end": {17, 35},
 	"mod+plus": {17, 0xbb}, "mod+minus": {17, 0xbd}, "mod+0": {17, '0'},
 	"ctrl+tab": {17, 9}, "ctrl+shift+tab": {17, 16, 9},
 }

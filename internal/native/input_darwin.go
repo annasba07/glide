@@ -69,6 +69,8 @@ var macKeys = map[string]keySpec{
 	"left": {123, 0}, "right": {124, 0}, "up": {126, 0}, "down": {125, 0}, "home": {115, 0}, "end": {119, 0},
 	"pageup": {116, 0}, "pagedown": {121, 0}, "mod+a": {0, command}, "mod+c": {8, command},
 	"mod+f": {3, command}, "mod+z": {6, command}, "mod+plus": {24, command}, "mod+minus": {27, command},
+	// Document boundaries use Command+Up/Down on macOS.
+	"mod+home": {126, command}, "mod+end": {125, command},
 	"mod+0": {29, command}, "ctrl+tab": {48, control}, "ctrl+shift+tab": {48, control | shift},
 }
 

@@ -136,6 +136,7 @@ Use exact visible labels. Respect exclusions. Do not include ANY other settings.
 Use "then":"continue" if further action is requested, e.g. saving. Otherwise "then":"stop".
 Other tasks: return ONLY the next action. You will see the new screen after each action.
 To click a named control or focus a field use {"op":"locate","text":"exact visible label"}. For input fields use their label above or beside the field, never placeholder text. Focus the correct field before typing. After it is focused use {"op":"type","text":"literal single line"}. For keys use {"op":"key","text":"NAME"} from ` + agent.Keys + `.
+For text editing, use only a clearly focused editor or an exact named field. Never guess an insertion point by clicking an image. For a focused document use mod+end or mod+home to reach the document end or start. Use enter for a requested paragraph break before typing. If the destination or selection is uncertain, ask the user to place the cursor.
 For visual targets without labels use {"op":"click","x":500,"y":500}, double, right, drag (add x2 and y2), scroll (add n, positive down, negative up, 1 to 12). Aim at the center in integer coordinates normalized 0 to 1000 from top left. {"op":"wait","ms":150} for 50 to 2000 ms. Do not repeat an ineffective step.`
 
 func describe(r agent.Request) string {

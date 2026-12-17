@@ -154,7 +154,7 @@ function showFrame(frame) {
   marker();
 }
 
-function clearActivity(clearText = true) {
+function clearActivity(clearText = true, syncControls = true) {
   if (clearText) $("task").value = "";
   $("suggestions").hidden = false;
   $("activity").hidden = true;
@@ -167,7 +167,7 @@ function clearActivity(clearText = true) {
   $("heading").textContent = "New task";
   marker();
   report("");
-  updateControls();
+  if (syncControls) updateControls();
 }
 
 async function preview(reset = false) {
@@ -177,8 +177,8 @@ async function preview(reset = false) {
   image.removeAttribute("src");
   $("loading").hidden = false;
   $("loading").textContent = "Preparing preview…";
-  clearActivity(false);
-  details();
+  clearActivity(false, reset);
+  if (!reset) details();
   try {
     showFrame(await call("Preview", target.id, reset));
   } catch (e) {
@@ -274,7 +274,7 @@ function describe(a, label) {
   switch (a.op) {
     case "fill": return "Replace the entire value of " + JSON.stringify(a.field) + " with " + JSON.stringify(a.text);
     case "type": return "Type " + JSON.stringify(a.text);
-    case "key": return "Press " + a.text;
+    case "key": return guide(a);
     case "scroll": return "Scroll " + (a.amount > 0 ? "down " : "up ") + Math.abs(a.amount) + " at " + pos;
     case "drag": return "Drag from " + pos + " to " + (a.x2 || 0) + ", " + (a.y2 || 0);
     case "wait": return "Wait " + a.amount + " ms";
@@ -321,7 +321,10 @@ function guide(action) {
       (amount === 1 ? " notch" : " notches") + " at the marker.";
   }
   if (action.op === "key") {
-    const mod = document.body.classList.contains("mac") ? "Command" : "Ctrl";
+    const mac = document.body.classList.contains("mac");
+    if (mac && action.text === "mod+home") return "Press Command + Up.";
+    if (mac && action.text === "mod+end") return "Press Command + Down.";
+    const mod = mac ? "Command" : "Ctrl";
     const keys = action.text.split("+").map(k => k === "mod" ? mod :
       k === "plus" ? "+" : k === "minus" ? "−" : k[0].toUpperCase() + k.slice(1));
     return "Press " + keys.join(" + ") + ".";
@@ -332,6 +335,10 @@ let scrolling = false;
 function step(msg, wait) {
   const list = $("steps");
   const old = list.querySelector(".pending");
+  if (old && wait && msg) {
+    old.lastElementChild.textContent = msg;
+    return;
+  }
   if (old) old.remove();
   if (msg) {
     const li = document.createElement("li");
@@ -552,11 +559,11 @@ async function run(event) {
   };
   busy = true;
   report("");
-  updateControls();
   try {
     // Offline practice and Guide without a model cannot share data
     // or send OS input. Run still validates the route and consent in Go.
     const offline = (d.window === practice && !d.useModel) || (d.mode === "guide" && !d.provider.model);
+    if (!offline) updateControls();
     const route = offline ?
       {destination:"", control:false} : await call("Check", d);
     d.destination = route.destination;
@@ -568,7 +575,7 @@ async function run(event) {
         route.destination + " using " + prefs.model + "? The window may contain private data." : "";
       if (!await confirmRequest(sharing, access, "Start task")) return;
     }
-    clearActivity(false);
+    clearActivity(false, false);
     current = {...d, timing};
     serial = lastImage = 0;
     $("activity").hidden = false;

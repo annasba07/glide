@@ -41,6 +41,7 @@ func TestInstant(t *testing.T) {
 		"Press Enter": "key enter", "scroll Down.": "scroll 500 500 3", "Scroll up": "scroll 500 500 -3",
 		"Page down": "key pagedown", "Next tab": "key ctrl+tab", "Previous tab": "key ctrl+shift+tab",
 		"Zoom in": "key mod+plus", "zoom out": "key mod+minus", "reset zoom": "key mod+0",
+		"Go to the end of the document": "key mod+end", "go to start of document": "key mod+home",
 		"type Hello!": `type "Hello!"`, `type "Paris"`: `type "Paris"`, "/click 2 3": "click 2 3",
 		`/type "Kyōto ABC"`: `type "Kyōto ABC"`,
 	} {

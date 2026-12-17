@@ -219,3 +219,30 @@ func BenchmarkEncode(b *testing.B) {
 		_, _ = f.Base64JPEG()
 	}
 }
+
+// A Writer reproduction moved the caret inside an existing sentence.
+// The image did change. A second review of those pixels alone cannot
+// establish that a model selected the intended paragraph.
+func TestVisualPointerCannotEstablishTypingTarget(t *testing.T) {
+	for _, first := range []Action{{Op: "click", X: 350, Y: 365}, {Op: "double", X: 400, Y: 510},
+		{Op: "right", X: 180, Y: 640}, {Op: "drag", X: 20, Y: 20, X2: 543, Y2: 333}} {
+		for _, edit := range []Action{{Op: "type", Text: "New paragraph."}, {Op: "key", Text: "enter"},
+			{Op: "key", Text: "delete"}, {Op: "key", Text: "mod+a"}} {
+			target := &fake{changed: true}
+			proposals := []Action{first, edit}
+			if edit.Op == "type" {
+				proposals = []Action{first, {Op: "wait", Amount: 50}, edit}
+			}
+			p := next(func(_ context.Context, req Request) (Action, error) {
+				return proposals[len(req.History)], nil
+			})
+			approved := 0
+			res, err := Run(t.Context(), target, p, "Append to the document", Options{Mode: Review, Replan: true}, Hooks{
+				Confirm: func(context.Context, Event) bool { approved++; return true },
+			})
+			if !errors.Is(err, ErrUnconfirmedFocus) || approved != 1 || res.Stats.Applied != 1 || target.applied != 1 {
+				t.Fatalf("%s then %s: %v, approvals=%d inputs=%d", first.Op, edit.Op, err, approved, target.applied)
+			}
+		}
+	}
+}

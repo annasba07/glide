@@ -69,7 +69,7 @@ func (a Action) String() string {
 	}
 }
 
-const Keys = "tab shift+tab enter space backspace delete left right up down home end pageup pagedown mod+a mod+c mod+f mod+z mod+plus mod+minus mod+0 ctrl+tab ctrl+shift+tab"
+const Keys = "tab shift+tab enter space backspace delete left right up down home end pageup pagedown mod+a mod+c mod+f mod+z mod+home mod+end mod+plus mod+minus mod+0 ctrl+tab ctrl+shift+tab"
 
 func CleanText(s string, limit int) bool {
 	if strings.TrimSpace(s) == "" || !utf8.ValidString(s) || utf8.RuneCountInString(s) > limit {
@@ -272,6 +272,10 @@ func Instant(task string) (a Action, local bool, err error) {
 		lower = "key mod+minus"
 	case "reset zoom":
 		lower = "key mod+0"
+	case "go to start of document", "go to the start of the document":
+		lower = "key mod+home"
+	case "go to end of document", "go to the end of the document":
+		lower = "key mod+end"
 	case "page up":
 		lower = "key pageup"
 	case "page down":

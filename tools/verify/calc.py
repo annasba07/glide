@@ -1,4 +1,4 @@
-"""Run only in the networkless desktop created by tools/verify/calc.sh."""
+"""Run only in the networkless desktop created by tools/verify/run.sh."""
 import json
 import os
 from pathlib import Path

@@ -18,13 +18,14 @@ const (
 )
 
 var (
-	ErrSymbolLabel = errors.New("a symbol-only label needs an exact accessibility match")
-	ErrStale       = errors.New("the window changed after capture. Check it and run again")
-	ErrRejected    = errors.New("action declined")
-	ErrNoProgress  = errors.New("same action on an unchanged window. Stopped to avoid repeating it")
-	ErrCycle       = errors.New("this could repeat an action or reverse a switch change. Check the result before continuing")
-	ErrLimit       = errors.New("step limit reached. Check the window before continuing")
-	ErrNoPlanner   = errors.New("choose a vision model, or try a local command like “scroll down”")
+	ErrUnconfirmedFocus = errors.New("cannot confirm keyboard focus after a visual pointer action. Place the cursor yourself and start a new task, or use a named field")
+	ErrSymbolLabel      = errors.New("a symbol-only label needs an exact accessibility match")
+	ErrStale            = errors.New("the window changed after capture. Check it and run again")
+	ErrRejected         = errors.New("action declined")
+	ErrNoProgress       = errors.New("same action on an unchanged window. Stopped to avoid repeating it")
+	ErrCycle            = errors.New("this could repeat an action or reverse a switch change. Check the result before continuing")
+	ErrLimit            = errors.New("step limit reached. Check the window before continuing")
+	ErrNoPlanner        = errors.New("choose a vision model, or try a local command like “scroll down”")
 )
 
 type Target interface {
@@ -180,6 +181,7 @@ type run struct {
 	frame                               *Frame
 	history                             []Action
 	lastLabel                           string
+	visualFocus                         bool
 	afterFollowUp                       bool
 	plannerReply                        bool
 	verified                            []Switch
@@ -471,6 +473,12 @@ func (r *run) dispatch(a Action) (bool, error) {
 		r.notify("waiting", &a)
 		return false, pause(r.ctx, time.Duration(a.Amount)*time.Millisecond)
 	}
+	// Changed pixels can indicate a moved cursor, a selection or just a
+	// hover. A visual estimate cannot establish a destination for keyboard
+	// input. Waiting, replanning or another screenshot cannot prove it.
+	if r.visualFocus && (a.Op == "type" || a.Op == "key") {
+		return false, ErrUnconfirmedFocus
+	}
 	if r.unchanged && len(r.history) > 0 {
 		prior := r.history[len(r.history)-1]
 		if prior == a || prior.Pointer() && (a.Op == "type" || a.Op == "key" && (a.Text == "enter" || a.Text == "delete" || a.Text == "backspace")) {
@@ -512,6 +520,9 @@ func (r *run) dispatch(a Action) (bool, error) {
 		r.lastLabel = ""
 		if r.plan == nil {
 			r.lastLabel = r.label
+			if a.Pointer() && a.Op != "scroll" && r.source != "accessibility" {
+				r.visualFocus = true
+			}
 		}
 	}
 	r.completed = nil
