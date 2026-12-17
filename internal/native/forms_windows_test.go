@@ -3,18 +3,16 @@
 package native
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"runtime"
 	"slices"
 	"testing"
 	"time"
-	"unsafe"
 
 	"glide/internal/agent"
+	"glide/internal/uitest"
 	"glide/internal/wincom"
 	"golang.org/x/sys/windows"
 )
@@ -28,52 +26,28 @@ func TestNestedWindowsForms(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	child := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-STA", "-File", "testdata/itinerary.ps1")
-	child.Stderr = os.Stderr
-	out, err := child.StdoutPipe()
+	fixture, err := uitest.StartItinerary(ctx, "testdata/itinerary.ps1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := child.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer func() { cancel(); _ = child.Wait() }()
-	line, err := bufio.NewReader(out).ReadString('\n')
-	if err != nil {
-		t.Fatal("form startup", err)
-	}
-	var h, region, city, hotel uintptr
-	if _, err := fmt.Sscanf(line, "ready %d %d %d %d", &h, &region, &city, &hotel); err != nil {
-		t.Fatal("fixture handshake", err)
-	}
-	pid := uint32(child.Process.Pid)
-	owned := func(hwnd uintptr) bool {
-		var owner uint32
-		_, err := windows.GetWindowThreadProcessId(windows.HWND(hwnd), &owner)
-		root, _, _ := getAncestor.Call(hwnd, 2)
-		return err == nil && hwnd != 0 && owner == pid && root == h
-	}
-	for _, handle := range []uintptr{h, region, city, hotel} {
-		if !owned(handle) {
-			t.Fatal("unrecognized fixture control")
-		}
-	}
-	w, err := Open(ctx, makeWindow(h, pid, "").ID)
+	defer fixture.Close()
+	h, owned := fixture.Handle, fixture.Owns
+	region, city, hotel := fixture.Fields[0], fixture.Fields[1], fixture.Fields[2]
+	w, err := Open(ctx, fixture.ID())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer w.Close()
-	t.Logf("Nested standard edits n=%d", len(w.classicEdits()))
+	if n := len(w.classicEdits()); n != 6 {
+		t.Fatalf("expected six nested standard controls, got %d", n)
+	}
 	read := func(handle uintptr) string {
-		if !owned(handle) {
-			t.Fatal("control changed owners")
+		t.Helper()
+		text, err := fixture.Read(handle)
+		if err != nil {
+			t.Fatal(err)
 		}
-		var text [128]uint16
-		ok, _, _ := sendWithTimeout.Call(handle, 0xd, uintptr(len(text)), uintptr(unsafe.Pointer(&text[0])), 0x23, 500, 0)
-		if ok == 0 {
-			t.Fatal("cannot read back test text")
-		}
-		return windows.UTF16ToString(text[:])
+		return text
 	}
 	f, err := w.Capture(ctx, agent.DefaultEdge)
 	if err != nil {
@@ -148,12 +122,6 @@ func TestNestedWindowsForms(t *testing.T) {
 		t.Log("nested form not foreground, no edits attempted")
 		return
 	}
-	for _, handle := range []uintptr{h, region} {
-		var kind, base [128]uint16
-		_, _ = windows.GetClassName(windows.HWND(handle), &kind[0], 128)
-		user32.NewProc("RealGetWindowClassW").Call(handle, uintptr(unsafe.Pointer(&base[0])), 128)
-		t.Logf("Nested fixture classes %s / %s", windows.UTF16ToString(kind[:]), windows.UTF16ToString(base[:]))
-	}
 	var durations []time.Duration
 	var totals agent.Stats
 	for i := range 20 {
@@ -170,6 +138,9 @@ func TestNestedWindowsForms(t *testing.T) {
 	t.Logf("Nested mean pair total=%d capture=%d dispatch=%d verify=%d plan=%d ms, all captures=%d refreshes=%d", totals.ElapsedMS/20, totals.CaptureMS/20, totals.DispatchMS/20, totals.VerifyMS/20, totals.PlanMS/20, totals.Captures, totals.Refreshes)
 	compare()
 	slices.Sort(durations)
+	if durations[18] >= 100*time.Millisecond {
+		t.Error("Nested form missed the 100 ms p95 budget")
+	}
 	t.Logf("Nested Windows Forms pairs n=%d slowest decision per pair p50=%s p95=%s max=%s (engine only)", len(durations), durations[9], durations[18], durations[19])
 }
 

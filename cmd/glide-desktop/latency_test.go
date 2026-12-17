@@ -27,7 +27,15 @@ import (
 const webTrials = 30
 
 var benchmarkWindow func(*testing.T) string
-var readback func(string, int) error
+
+type formCheck func(string, int) error
+
+var readback formCheck
+var startNested func(context.Context) (string, formCheck, func(), error)
+
+func nestedRun() bool {
+	return testFieldWrite() && startNested != nil && os.Getenv("GLIDE_TEST_NESTED") == "1"
+}
 
 func testFieldWrite() bool {
 	return readback != nil && os.Getenv("GLIDE_TEST_WRITE") == "1" && os.Getenv("GITHUB_ACTIONS") == "true"
@@ -76,6 +84,16 @@ func runTestWindow() error {
 		probe = watchStrip(ctx, func() *application.WebviewWindow { return window })
 	}
 	formID := os.Getenv("GLIDE_BENCH_WINDOW")
+	if nestedRun() {
+		ctx, cancel := context.WithTimeout(context.Background(), 230*time.Second)
+		defer cancel()
+		var closeForm func()
+		formID, readback, closeForm, err = startNested(ctx)
+		if err != nil {
+			return err
+		}
+		defer closeForm()
+	}
 	if testFieldWrite() {
 		if err := readback(formID, -1); err != nil {
 			return err
@@ -185,7 +203,7 @@ func TestPracticeWebView(t *testing.T) {
 	proc := exec.CommandContext(ctx, os.Args[0], "-test.run=^$")
 	proc.Env = append(os.Environ(), "GLIDE_WEBVIEW_CHILD=1", "WEBVIEW2_USER_DATA_FOLDER="+t.TempDir())
 	var formID string
-	if benchmarkWindow != nil {
+	if benchmarkWindow != nil && !nestedRun() {
 		formID = benchmarkWindow(t)
 	}
 	proc.Env = append(proc.Env, "GLIDE_BENCH_WINDOW="+formID)
@@ -252,5 +270,5 @@ func TestPracticeWebView(t *testing.T) {
 	if watchStrip != nil && os.Getenv("GLIDE_TEST_STRIP") == "1" {
 		r.CheckDisplay(t, strip, webTrials)
 	}
-	r.Check(t, "WebView", webTrials, formID != "", testFieldWrite())
+	r.Check(t, "WebView", webTrials, formID != "" || nestedRun(), testFieldWrite())
 }

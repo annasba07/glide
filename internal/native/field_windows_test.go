@@ -8,7 +8,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"image"
 	"os"
 	"os/exec"
 	"runtime"
@@ -168,6 +167,7 @@ func TestWindowsForm(t *testing.T) {
 		if err := view.Apply(ctx, c, agent.Action{Op: "wait"}); !errors.Is(err, agent.ErrInvalid) {
 			t.Fatal("ordinary action allowed on field view")
 		}
+		t.Run("StableClient", func(t *testing.T) { comparePrints(t, view, c) })
 		baseline := *view.form
 		for _, change := range []func(*formBounds){
 			func(b *formBounds) { b.title += " changed" },
@@ -231,11 +231,9 @@ func TestWindowsForm(t *testing.T) {
 			}
 		})
 	}
-	trace := &formTrace{Window: w}
 	run := func(mode agent.Mode, text string) (agent.Result, time.Duration, error) {
-		trace.first, trace.last = nil, nil
 		start := time.Now()
-		res, err := agent.Run(ctx, trace, nil, `fill "City" with "`+text+`"`, agent.Options{Mode: mode, Replan: true}, agent.Hooks{
+		res, err := agent.Run(ctx, w, nil, `fill "City" with "`+text+`"`, agent.Options{Mode: mode, Replan: true}, agent.Hooks{
 			Confirm: func(_ context.Context, e agent.Event) bool {
 				return e.Source == "field" && e.Label == "City" && e.Action != nil && e.Action.Text == text
 			},
@@ -253,7 +251,7 @@ func TestWindowsForm(t *testing.T) {
 			value := fmt.Sprintf("Kyōto %d", i)
 			res, elapsed, err := run(mode, value)
 			if err != nil {
-				t.Fatalf("%s trial %d: %v (%+v) %s", mode, i, err, res.Stats, trace.difference())
+				t.Fatalf("%s trial %d: %v (%+v)", mode, i, err, res.Stats)
 			}
 			if mode == agent.Review {
 				if res.State != "done" || res.Stats.Verified != 1 {
@@ -282,39 +280,6 @@ func TestWindowsForm(t *testing.T) {
 	runtime.KeepAlive(w)
 }
 
-// Limit diagnostics to the synthetic fixture. Never log screenshots or values.
-type formTrace struct {
-	*Window
-	first, last *agent.Frame
-}
-
-func (w *formTrace) Capture(ctx context.Context, edge int) (*agent.Frame, error) {
-	f, err := w.Window.Capture(ctx, edge)
-	if w.first == nil {
-		w.first = f
-	}
-	w.last = f
-	return f, err
-}
-
-func (w *formTrace) difference() string {
-	a, b := w.first, w.last
-	if a == nil || b == nil || a.Screen != b.Screen || a.Pixels().Rect != b.Pixels().Rect {
-		return "missing frame or geometry change"
-	}
-	var box image.Rectangle
-	n := 0
-	for y := range a.Pixels().Rect.Dy() {
-		for x := range a.Pixels().Rect.Dx() {
-			if a.Pixels().RGBAAt(x, y) != b.Pixels().RGBAAt(x, y) {
-				n++
-				box = box.Union(image.Rect(x, y, x+1, y+1))
-			}
-		}
-	}
-	return fmt.Sprintf("changed pixels=%d bounds=%v", n, box)
-}
-
 func readTestEdit(parent, id uintptr) string {
 	handle, _, _ := user32.NewProc("GetDlgItem").Call(parent, id)
 	var b [128]uint16
@@ -327,6 +292,10 @@ func readTestEdit(parent, id uintptr) string {
 func comparePrints(t *testing.T, w *Window, f *agent.Frame) {
 	defer physicalPixels()()
 	dx, dy := f.Screen.Dx(), f.Screen.Dy()
+	flags := uintptr(0)
+	if w.form != nil {
+		flags = 1
+	}
 	const captures = 200
 	raw, ready := map[[32]byte]int{}, map[[32]byte]int{}
 	var times []time.Duration
@@ -344,7 +313,7 @@ func comparePrints(t *testing.T, w *Window, f *agent.Frame) {
 		var firstKey [32]byte
 		result := history.read(t.Context(), bits, func() error {
 			err := s.readForm(dx, dy, pixels, func() error {
-				if ok, _, _ := printWindow.Call(w.handle, s.dc, 0); ok == 0 {
+				if ok, _, _ := printWindow.Call(w.handle, s.dc, flags); ok == 0 {
 					return errMissing
 				}
 				gdiFlush.Call()
@@ -379,7 +348,11 @@ func comparePrints(t *testing.T, w *Window, f *agent.Frame) {
 		}
 		return count
 	}
-	t.Logf("Stable form n=%d first-outliers=%d settled-outliers=%d stopped=%d p95=%s", captures, captures-largest(raw), captures-stopped-largest(ready), stopped, times[(captures*95-1)/100])
+	label := "form"
+	if w.form != nil {
+		label = "client"
+	}
+	t.Logf("Stable %s n=%d first-outliers=%d settled-outliers=%d stopped=%d p95=%s", label, captures, captures-largest(raw), captures-stopped-largest(ready), stopped, times[(captures*95-1)/100])
 	if largest(ready) != captures {
 		t.Error("the unchanged form did not return the same confirmed bitmap on every observation")
 	}

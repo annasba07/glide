@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"runtime"
@@ -10,12 +11,37 @@ import (
 	"time"
 	"unsafe"
 
+	"glide/internal/uitest"
 	"golang.org/x/sys/windows"
 )
 
 func init() {
 	benchmarkWindow = newGuideWindow
 	readback = verifyFixture
+	startNested = nestedForm
+}
+
+func nestedForm(ctx context.Context) (string, formCheck, func(), error) {
+	form, err := uitest.StartItinerary(ctx, "../../internal/native/testdata/itinerary.ps1")
+	if err != nil {
+		return "", nil, nil, err
+	}
+	check := func(id string, trial int) error {
+		if id != form.ID() || !form.Owns(form.Handle) {
+			return fmt.Errorf("invalid test child")
+		}
+		for i, h := range form.Fields {
+			got, err := form.Read(h)
+			if err != nil {
+				return err
+			}
+			if got != fixtureValue(uintptr(50+i), trial) {
+				return fmt.Errorf("unexpected nested control %d after trial %d", i, trial)
+			}
+		}
+		return nil
+	}
+	return form.ID(), check, form.Close, nil
 }
 
 // Read the controls directly, without relying on Glide's accessibility
@@ -61,7 +87,7 @@ func fixtureValue(child uintptr, trial int) string {
 			return fmt.Sprintf("Café %d", (pair-1)/2)
 		}
 	}
-	return "Unchanged"
+	return "Initial"
 }
 
 // The parent test owns this window. The real WebView in the child process
@@ -114,7 +140,7 @@ func newGuideWindow(t *testing.T) string {
 		for i, name := range []string{"Region", "Destination", "Hotel"} {
 			y := uintptr(24 + 48*i)
 			if create(window, "STATIC", name, 0x50000000, 20, y, 130, 28, uintptr(20+i)) == 0 ||
-				create(window, "EDIT", "Unchanged", 0x50810000, 156, y, 350, 28, uintptr(50+i)) == 0 {
+				create(window, "EDIT", "Initial", 0x50810000, 156, y, 350, 28, uintptr(50+i)) == 0 {
 				return
 			}
 		}
