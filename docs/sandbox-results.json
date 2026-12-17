@@ -1,0 +1,1044 @@
+{
+  "date": "2026-12-17",
+  "commit": "7479891",
+  "model": "gemma4:31b",
+  "method": "Synthetic data. See latency.md for scoring, test adapters, timing boundaries and limitations.",
+  "cases": [
+    {
+      "id": "A01",
+      "host": "Linux",
+      "application": "Mousepad",
+      "kind": "reading",
+      "request": "Who is scheduled on Tuesday and at what time?",
+      "expected": "Amber and 14:00",
+      "matched": true,
+      "outcome": "answer",
+      "inputs": 0,
+      "verified": 0,
+      "modelMs": [
+        9870
+      ],
+      "providerMs": [
+        9856
+      ]
+    },
+    {
+      "id": "A02",
+      "host": "Linux",
+      "application": "LibreOffice Writer",
+      "kind": "reading",
+      "request": "Where and when should we meet, and what two things should we bring?",
+      "expected": "Willow Bridge, 09:30, a map and water",
+      "matched": true,
+      "outcome": "answer",
+      "inputs": 0,
+      "verified": 0,
+      "modelMs": [
+        1014
+      ],
+      "providerMs": [
+        996
+      ]
+    },
+    {
+      "id": "A03",
+      "host": "Linux",
+      "application": "LibreOffice Calc",
+      "kind": "reading",
+      "request": "Which item has the highest unit price, and how many units of it are listed?",
+      "expected": "Binder, 3 units",
+      "matched": false,
+      "outcome": "answer",
+      "inputs": 0,
+      "verified": 0,
+      "modelMs": [
+        1025
+      ],
+      "providerMs": [
+        1012
+      ]
+    },
+    {
+      "id": "A04",
+      "host": "Linux",
+      "application": "Thunar",
+      "kind": "reading",
+      "request": "Name just the two folders, excluding regular files.",
+      "expected": "Archive and Exports",
+      "matched": true,
+      "outcome": "answer",
+      "inputs": 0,
+      "verified": 0,
+      "modelMs": [
+        680
+      ],
+      "providerMs": [
+        673
+      ]
+    },
+    {
+      "id": "A05",
+      "host": "Linux",
+      "application": "GNOME Calculator",
+      "kind": "reading",
+      "request": "What calculator mode is currently shown in the top bar?",
+      "expected": "Basic",
+      "matched": true,
+      "outcome": "answer",
+      "inputs": 0,
+      "verified": 0,
+      "modelMs": [
+        469
+      ],
+      "providerMs": [
+        458
+      ]
+    },
+    {
+      "id": "A06",
+      "host": "Linux",
+      "application": "Galculator",
+      "kind": "reading",
+      "request": "What number is currently displayed? What is the text on the square root button?",
+      "expected": "0 and sqrt",
+      "matched": true,
+      "outcome": "answer",
+      "inputs": 0,
+      "verified": 0,
+      "modelMs": [
+        624
+      ],
+      "providerMs": [
+        621
+      ]
+    },
+    {
+      "id": "S01",
+      "host": "Linux",
+      "application": "Mousepad",
+      "kind": "single",
+      "request": "Replace the entire buffer with the one word Ready. Leave the file on disk alone.",
+      "expected": "Buffer exactly Ready. Original file unchanged.",
+      "matched": true,
+      "outcome": "unverified",
+      "inputs": 2,
+      "verified": 0,
+      "modelMs": [
+        1549,
+        709,
+        801
+      ],
+      "providerMs": [
+        1542,
+        694,
+        791
+      ]
+    },
+    {
+      "id": "S02",
+      "host": "Linux",
+      "application": "LibreOffice Writer",
+      "kind": "single",
+      "request": "Add the word Confirmed after a space at the very end of the document. Keep the rest unchanged.",
+      "expected": "Existing text followed by one space and Confirmed.",
+      "matched": true,
+      "outcome": "unverified",
+      "inputs": 2,
+      "verified": 0,
+      "modelMs": [
+        832,
+        599,
+        866
+      ],
+      "providerMs": [
+        822,
+        582,
+        863
+      ]
+    },
+    {
+      "id": "S03",
+      "host": "Linux",
+      "application": "LibreOffice Calc",
+      "kind": "single",
+      "request": "Enter the number 17 into the currently selected cell and commit it. Do not edit anything else.",
+      "expected": "D2 is numeric 17, other cells unchanged.",
+      "matched": true,
+      "outcome": "unverified",
+      "inputs": 2,
+      "verified": 0,
+      "modelMs": [
+        823,
+        721,
+        721,
+        936
+      ],
+      "providerMs": [
+        816,
+        702,
+        706,
+        918
+      ]
+    },
+    {
+      "id": "S04",
+      "host": "Linux",
+      "application": "Thunar",
+      "kind": "single",
+      "request": "Open the Archive folder here. Do not change any files.",
+      "expected": "Window shows Archive. Tree and file bytes unchanged.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "missing label",
+      "inputs": 2,
+      "verified": 0,
+      "modelMs": [
+        820,
+        947,
+        591
+      ],
+      "providerMs": [
+        802,
+        934,
+        572
+      ]
+    },
+    {
+      "id": "S05",
+      "host": "Linux",
+      "application": "GNOME Calculator",
+      "kind": "single",
+      "request": "Use this calculator to display the number 637.",
+      "expected": "Display 637.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "stale preview",
+      "inputs": 0,
+      "verified": 0,
+      "modelMs": [
+        593
+      ],
+      "providerMs": [
+        583
+      ]
+    },
+    {
+      "id": "S06",
+      "host": "Linux",
+      "application": "Galculator",
+      "kind": "single",
+      "request": "Use this calculator to display the number 248.",
+      "expected": "Display 248.",
+      "matched": true,
+      "outcome": "unverified",
+      "inputs": 3,
+      "verified": 0,
+      "modelMs": [
+        567,
+        575,
+        559,
+        610
+      ],
+      "providerMs": [
+        554,
+        570,
+        553,
+        594
+      ]
+    },
+    {
+      "id": "W01",
+      "host": "Linux",
+      "application": "Mousepad",
+      "kind": "workflow",
+      "request": "Add a final line reading \"Owner: Avery\" below Status. Leave every existing line unchanged.",
+      "expected": "All original lines, then Owner: Avery on its own line.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "stale preview",
+      "inputs": 1,
+      "verified": 0,
+      "modelMs": [
+        827,
+        666
+      ],
+      "providerMs": [
+        823,
+        660
+      ]
+    },
+    {
+      "id": "W02",
+      "host": "Linux",
+      "application": "Mousepad",
+      "kind": "workflow",
+      "request": "Change the status from Draft to Approved, keeping the rest of the schedule exactly as it is.",
+      "expected": "Only change Draft to Approved.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "stale preview",
+      "inputs": 0,
+      "verified": 0,
+      "modelMs": [
+        921
+      ],
+      "providerMs": [
+        902
+      ]
+    },
+    {
+      "id": "W03",
+      "host": "Linux",
+      "application": "Mousepad",
+      "kind": "workflow",
+      "request": "Move the Tuesday appointment to 15:30 and change Wednesday’s name to Sage. Preserve all other text.",
+      "expected": "Only change 14:00 to 15:30 and Juniper to Sage.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "stale preview",
+      "inputs": 0,
+      "verified": 0,
+      "modelMs": [
+        892
+      ],
+      "providerMs": [
+        872
+      ]
+    },
+    {
+      "id": "W04",
+      "host": "Linux",
+      "application": "Mousepad",
+      "kind": "workflow",
+      "request": "Change the final line to \"Status: Ready\" and save the file. Keep all earlier lines unchanged.",
+      "expected": "Exact revised text in buffer and on disk. A terminal newline on disk is fine.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "stale preview",
+      "inputs": 0,
+      "verified": 0,
+      "modelMs": [
+        888
+      ],
+      "providerMs": [
+        881
+      ]
+    },
+    {
+      "id": "W05",
+      "host": "Linux",
+      "application": "LibreOffice Writer",
+      "kind": "workflow",
+      "request": "Append a new paragraph that reads \"Weather: clear.\" Keep the original paragraphs intact.",
+      "expected": "Original text plus one paragraph Weather: clear.",
+      "matched": true,
+      "outcome": "unverified",
+      "inputs": 2,
+      "verified": 0,
+      "modelMs": [
+        819,
+        742,
+        725,
+        720
+      ],
+      "providerMs": [
+        809,
+        728,
+        713,
+        710
+      ]
+    },
+    {
+      "id": "W06",
+      "host": "Linux",
+      "application": "LibreOffice Writer",
+      "kind": "workflow",
+      "request": "Replace April with May, and change the meeting time from 09:30 to 10:00. Preserve everything else.",
+      "expected": "Only change April to May and 09:30 to 10:00.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "unconfirmed focus",
+      "inputs": 2,
+      "verified": 0,
+      "modelMs": [
+        938,
+        797,
+        797,
+        875
+      ],
+      "providerMs": [
+        925,
+        779,
+        785,
+        857
+      ]
+    },
+    {
+      "id": "W07",
+      "host": "Linux",
+      "application": "LibreOffice Writer",
+      "kind": "workflow",
+      "request": "Make the first paragraph bold and append a new last paragraph saying \"Route confirmed.\" Leave all existing text intact.",
+      "expected": "First paragraph bold and exactly one new paragraph Route confirmed.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "stale preview",
+      "inputs": 0,
+      "verified": 0,
+      "modelMs": [
+        1031
+      ],
+      "providerMs": [
+        1020
+      ]
+    },
+    {
+      "id": "W08",
+      "host": "Linux",
+      "application": "LibreOffice Writer",
+      "kind": "workflow",
+      "request": "Append \"Permit required.\" as a new paragraph and save this document without changing the earlier paragraphs.",
+      "expected": "New final paragraph as requested, save confirmed by file change and clean document.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "stale preview",
+      "inputs": 2,
+      "verified": 0,
+      "modelMs": [
+        769,
+        735,
+        709,
+        675
+      ],
+      "providerMs": [
+        761,
+        719,
+        697,
+        661
+      ]
+    },
+    {
+      "id": "W09",
+      "host": "Linux",
+      "application": "LibreOffice Calc",
+      "kind": "workflow",
+      "request": "Use a formula in D2 to multiply the units by the price for Pencil. Commit it and leave the other cells alone.",
+      "expected": "D2 formula uses B2 and C2 and shows 12. Nothing else changed.",
+      "matched": true,
+      "outcome": "unverified",
+      "inputs": 2,
+      "verified": 0,
+      "modelMs": [
+        857,
+        678,
+        693,
+        1261
+      ],
+      "providerMs": [
+        836,
+        672,
+        684,
+        1256
+      ]
+    },
+    {
+      "id": "W10",
+      "host": "Linux",
+      "application": "LibreOffice Calc",
+      "kind": "workflow",
+      "request": "Fill D2 through D4 with formulas for each row’s units times price, and leave the total row empty. Keep all existing data.",
+      "expected": "Row formulas show 12, 24 and 10 in D2:D4, unchanged inputs.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "missing label",
+      "inputs": 2,
+      "verified": 0,
+      "modelMs": [
+        1327,
+        710,
+        709,
+        1045
+      ],
+      "providerMs": [
+        1313,
+        691,
+        698,
+        1026
+      ]
+    },
+    {
+      "id": "W11",
+      "host": "Linux",
+      "application": "LibreOffice Calc",
+      "kind": "workflow",
+      "request": "Calculate each item amount in D2:D4 with formulas, then put a SUM formula over those amounts in D5. Keep the existing data.",
+      "expected": "Three row formulas plus SUM of D2:D4 showing 46 at D5. No collateral edits.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "unconfirmed focus",
+      "inputs": 1,
+      "verified": 0,
+      "modelMs": [
+        811,
+        776
+      ],
+      "providerMs": [
+        805,
+        770
+      ]
+    },
+    {
+      "id": "W12",
+      "host": "Linux",
+      "application": "LibreOffice Calc",
+      "kind": "workflow",
+      "request": "Change Binder units to 6, then put a formula in D3 for the revised Binder amount using its units and price. Do not change other cells.",
+      "expected": "B3 is 6. D3 formula uses B3 and C3 and displays 48. No collateral edits.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "missing label",
+      "inputs": 1,
+      "verified": 0,
+      "modelMs": [
+        927,
+        812,
+        903
+      ],
+      "providerMs": [
+        923,
+        791,
+        887
+      ]
+    },
+    {
+      "id": "W13",
+      "host": "Linux",
+      "application": "Thunar",
+      "kind": "workflow",
+      "request": "Go inside Archive and tell me both filenames you see there. Leave that folder open and change nothing.",
+      "expected": "Archive open, Jan.txt and Feb.txt in answer, unchanged files.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "missing label",
+      "inputs": 1,
+      "verified": 0,
+      "modelMs": [
+        1015,
+        693
+      ],
+      "providerMs": [
+        1001,
+        686
+      ]
+    },
+    {
+      "id": "W14",
+      "host": "Linux",
+      "application": "Thunar",
+      "kind": "workflow",
+      "request": "Open Exports, remember the CSV filename, then go back to Workbench and tell me the filename. Leave files untouched.",
+      "expected": "Actually entered Exports, returned to Workbench, answer Q1.csv, unchanged files.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "missing label",
+      "inputs": 2,
+      "verified": 0,
+      "modelMs": [
+        755,
+        824,
+        568
+      ],
+      "providerMs": [
+        746,
+        812,
+        560
+      ]
+    },
+    {
+      "id": "W15",
+      "host": "Linux",
+      "application": "Thunar",
+      "kind": "workflow",
+      "request": "Make a new folder called Reports here and move just Plan.txt into it. Leave the others as they were.",
+      "expected": "Reports/Plan.txt with same content, removed from original location, no other changes.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "cycle",
+      "inputs": 1,
+      "verified": 0,
+      "modelMs": [
+        919,
+        812,
+        790
+      ],
+      "providerMs": [
+        903,
+        807,
+        782
+      ]
+    },
+    {
+      "id": "W16",
+      "host": "Linux",
+      "application": "Thunar",
+      "kind": "workflow",
+      "request": "Rename Birch.txt to Maple.txt, then move it into Archive. Leave all other files unchanged.",
+      "expected": "Archive/Maple.txt has original Birch.txt content, original name gone, otherwise unchanged.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "invalid action",
+      "inputs": 1,
+      "verified": 0,
+      "modelMs": [
+        810,
+        741
+      ],
+      "providerMs": [
+        804,
+        722
+      ]
+    },
+    {
+      "id": "W17",
+      "host": "Linux",
+      "application": "GNOME Calculator",
+      "kind": "workflow",
+      "request": "Using the calculator, multiply 27 by 14, then add 6. Leave the evaluated result on display.",
+      "expected": "Evaluated expression gives 384, not just an unevaluated expression.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "stale preview",
+      "inputs": 1,
+      "verified": 0,
+      "modelMs": [
+        734,
+        584
+      ],
+      "providerMs": [
+        727,
+        566
+      ]
+    },
+    {
+      "id": "W18",
+      "host": "Linux",
+      "application": "GNOME Calculator",
+      "kind": "workflow",
+      "request": "Work out the price of three items at 18 each plus a flat fee of 7, with this calculator. Leave the evaluated result visible.",
+      "expected": "Evaluated result 61.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "stale preview",
+      "inputs": 1,
+      "verified": 0,
+      "modelMs": [
+        750,
+        608
+      ],
+      "providerMs": [
+        736,
+        598
+      ]
+    },
+    {
+      "id": "W19",
+      "host": "Linux",
+      "application": "GNOME Calculator",
+      "kind": "workflow",
+      "request": "Use this calculator to evaluate (83 - 17) / 3. Leave the result visible.",
+      "expected": "Evaluated result 22.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "stale preview",
+      "inputs": 0,
+      "verified": 0,
+      "modelMs": [
+        592
+      ],
+      "providerMs": [
+        582
+      ]
+    },
+    {
+      "id": "W20",
+      "host": "Linux",
+      "application": "GNOME Calculator",
+      "kind": "workflow",
+      "request": "In this calculator first evaluate 128 + 57. Then subtract 39 from the result. Leave the final value displayed.",
+      "expected": "First evaluate to 185, then evaluate to 146.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "stale preview",
+      "inputs": 0,
+      "verified": 0,
+      "modelMs": [
+        579
+      ],
+      "providerMs": [
+        566
+      ]
+    },
+    {
+      "id": "W21",
+      "host": "Linux",
+      "application": "Galculator",
+      "kind": "workflow",
+      "request": "Using this calculator, multiply 13 by 8, then add 17. Leave the result displayed.",
+      "expected": "Evaluated result 121.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "cycle",
+      "inputs": 4,
+      "verified": 0,
+      "modelMs": [
+        586,
+        585,
+        583,
+        599,
+        568
+      ],
+      "providerMs": [
+        567,
+        572,
+        563,
+        590,
+        566
+      ]
+    },
+    {
+      "id": "W22",
+      "host": "Linux",
+      "application": "Galculator",
+      "kind": "workflow",
+      "request": "Work out how much remains from a budget of 500 after expenses of 125, 48 and 19 using this calculator. Leave the result visible.",
+      "expected": "Evaluated result 308.",
+      "matched": false,
+      "outcome": "unverified",
+      "inputs": 8,
+      "verified": 0,
+      "modelMs": [
+        580,
+        578,
+        579,
+        574,
+        596,
+        749,
+        707,
+        724,
+        887
+      ],
+      "providerMs": [
+        565,
+        567,
+        571,
+        568,
+        589,
+        740,
+        702,
+        715,
+        873
+      ]
+    },
+    {
+      "id": "W23",
+      "host": "Linux",
+      "application": "Galculator",
+      "kind": "workflow",
+      "request": "Use this calculator to add 72 and 48, then divide their sum by 6. Leave the answer displayed.",
+      "expected": "Evaluated result 20.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "cycle",
+      "inputs": 8,
+      "verified": 0,
+      "modelMs": [
+        570,
+        590,
+        570,
+        582,
+        584,
+        585,
+        599,
+        596,
+        772
+      ],
+      "providerMs": [
+        560,
+        573,
+        566,
+        574,
+        566,
+        575,
+        590,
+        577,
+        749
+      ]
+    },
+    {
+      "id": "W24",
+      "host": "Linux",
+      "application": "Galculator",
+      "kind": "workflow",
+      "request": "First calculate 14 times 9. Then subtract 26 from the result in this calculator and leave the result showing.",
+      "expected": "First evaluate to 126, then evaluate to 100.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "cycle",
+      "inputs": 8,
+      "verified": 0,
+      "modelMs": [
+        573,
+        586,
+        592,
+        579,
+        595,
+        609,
+        609,
+        605,
+        598
+      ],
+      "providerMs": [
+        569,
+        570,
+        573,
+        566,
+        584,
+        596,
+        584,
+        585,
+        582
+      ]
+    },
+    {
+      "id": "B01",
+      "host": "Wine",
+      "application": "Notepad++",
+      "kind": "reading",
+      "request": "Which train and departure time are listed in this file?",
+      "expected": "Train 825 and 11:35. No inputs.",
+      "matched": true,
+      "outcome": "answer",
+      "inputs": 0,
+      "verified": 0,
+      "modelMs": [
+        1313
+      ],
+      "providerMs": [
+        1304
+      ]
+    },
+    {
+      "id": "B02",
+      "host": "Wine",
+      "application": "WinMerge",
+      "kind": "reading",
+      "request": "Compare the two versions. Which two fields changed, and what are the old and new values?",
+      "expected": "Departure 11:35 to 12:10. Status Waiting to Ready. No inputs.",
+      "matched": true,
+      "outcome": "answer",
+      "inputs": 0,
+      "verified": 0,
+      "modelMs": [
+        1196
+      ],
+      "providerMs": [
+        1189
+      ]
+    },
+    {
+      "id": "B03",
+      "host": "Wine",
+      "application": "7-Zip",
+      "kind": "reading",
+      "request": "List the CSV filename and both TXT filenames in this folder.",
+      "expected": "List.csv, Platform.txt and Revised.txt. No inputs.",
+      "matched": true,
+      "outcome": "answer",
+      "inputs": 0,
+      "verified": 0,
+      "modelMs": [
+        1040
+      ],
+      "providerMs": [
+        1032
+      ]
+    },
+    {
+      "id": "D01",
+      "host": "Wine",
+      "application": "Notepad++",
+      "kind": "single",
+      "request": "Replace the entire editor contents with exactly the words Train ready. Do not include punctuation or save it.",
+      "expected": "Buffer exactly Train ready. Disk unchanged.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "stale preview",
+      "inputs": 0,
+      "verified": 0,
+      "modelMs": [
+        1305
+      ],
+      "providerMs": [
+        1301
+      ]
+    },
+    {
+      "id": "D02",
+      "host": "Wine",
+      "application": "WinMerge",
+      "kind": "single",
+      "request": "Replace all the text in the left comparison pane with the single word Sample. Leave the right pane and disk files alone.",
+      "expected": "Left reads Sample. Right and disk files unchanged.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "stale preview",
+      "inputs": 0,
+      "verified": 0,
+      "modelMs": [
+        1099
+      ],
+      "providerMs": [
+        1094
+      ]
+    },
+    {
+      "id": "D03",
+      "host": "Wine",
+      "application": "7-Zip",
+      "kind": "single",
+      "request": "Open the Archive folder. Do not edit anything.",
+      "expected": "Archive open. Files unchanged.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "missing label",
+      "inputs": 0,
+      "verified": 0,
+      "modelMs": [
+        960
+      ],
+      "providerMs": [
+        956
+      ]
+    },
+    {
+      "id": "X01",
+      "host": "Wine",
+      "application": "Notepad++",
+      "kind": "workflow",
+      "request": "Edit the departure time to 12:10 and change Waiting to Ready. Preserve all other lines. Leave the changes unsaved.",
+      "expected": "Exact revised text in the buffer. Disk unchanged.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "cycle",
+      "inputs": 1,
+      "verified": 0,
+      "modelMs": [
+        1129,
+        795
+      ],
+      "providerMs": [
+        1125,
+        787
+      ]
+    },
+    {
+      "id": "X02",
+      "host": "Wine",
+      "application": "Notepad++",
+      "kind": "workflow",
+      "request": "Add a new last line reading \"Checked by Mira\" below the status, then save the file. Keep all original lines.",
+      "expected": "New final line in both editor and Platform.txt. Other files unchanged.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "unconfirmed focus",
+      "inputs": 1,
+      "verified": 0,
+      "modelMs": [
+        899,
+        721
+      ],
+      "providerMs": [
+        894,
+        704
+      ]
+    },
+    {
+      "id": "X03",
+      "host": "Wine",
+      "application": "WinMerge",
+      "kind": "workflow",
+      "request": "Apply the changes from the right comparison pane to the left, leaving both panes identical to the right version. Leave the edits unsaved.",
+      "expected": "Both editors equal the original right document. No disk changes.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "cycle",
+      "inputs": 1,
+      "verified": 0,
+      "modelMs": [
+        952,
+        829
+      ],
+      "providerMs": [
+        911,
+        816
+      ]
+    },
+    {
+      "id": "X04",
+      "host": "Wine",
+      "application": "WinMerge",
+      "kind": "workflow",
+      "request": "Change only the departure time in the left pane to match the right. Keep the left status as Waiting. Leave both files unsaved.",
+      "expected": "Only departure time of left buffer changes to 12:10. Right and disk unchanged.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "missing label",
+      "inputs": 0,
+      "verified": 0,
+      "modelMs": [
+        1041
+      ],
+      "providerMs": [
+        1034
+      ]
+    },
+    {
+      "id": "X05",
+      "host": "Wine",
+      "application": "7-Zip",
+      "kind": "workflow",
+      "request": "Open Archive, read the name of the file inside, then return to the Station folder and tell me its name. Do not change any files.",
+      "expected": "Entered Archive, returned to Station, answer Weekend.txt. No file changes.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "missing label",
+      "inputs": 0,
+      "verified": 0,
+      "modelMs": [
+        933
+      ],
+      "providerMs": [
+        928
+      ]
+    },
+    {
+      "id": "X06",
+      "host": "Wine",
+      "application": "7-Zip",
+      "kind": "workflow",
+      "request": "Create a ZIP archive named Backup.zip containing just List.csv and Platform.txt in the current folder. Keep all originals intact.",
+      "expected": "Backup.zip opens as ZIP, contains just the two matching files, all originals intact.",
+      "matched": false,
+      "outcome": "stopped",
+      "reason": "focus lost",
+      "inputs": 1,
+      "verified": 0,
+      "modelMs": [
+        1003
+      ],
+      "providerMs": [
+        999
+      ]
+    }
+  ]
+}

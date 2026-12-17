@@ -49,7 +49,7 @@ func TestSourceAllowlist(t *testing.T) {
 			t.Fatalf("unwanted release file %s", f)
 		}
 	}
-	for _, f := range []string{"cmd/glide/main.go", "cmd/glide-desktop/ui/app.js", "internal/desktop/testdata/runtime.js", "tools/compare.py", "tools/voice.test.mjs", "go.sum", "docs/benchmark.json", "docs/verification.json", "docs/practice.html", "tools/libreoffice/Glide.py", "tools/verify/calc.py", "tools/verify/pixels.py", "tools/verify/Dockerfile", "tools/verify/run.sh", "docs/calc.md"} {
+	for _, f := range []string{"cmd/glide/main.go", "cmd/glide-desktop/ui/app.js", "internal/desktop/testdata/runtime.js", "tools/compare.py", "tools/voice.test.mjs", "go.sum", "docs/benchmark.json", "docs/verification.json", "docs/practice.html", "tools/libreoffice/Glide.py", "tools/verify/calc.py", "tools/verify/pixels.py", "tools/verify/Dockerfile", "tools/verify/run.sh", "docs/calc.md", "docs/latency.md", "docs/sandbox-results.json"} {
 		if !include(f, true) {
 			t.Fatal("missing source", f)
 		}

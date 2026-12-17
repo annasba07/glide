@@ -42,7 +42,7 @@ go run ./cmd/glide demo --task "Click Camera"
 go run ./tools/package -all -source
 ```
 
-The [performance guide](docs/performance.md) includes optional native capture and local vision integration tests. On Linux or another race-enabled host with a C compiler, also run the following.
+The [latency report](docs/latency.md) explains the network-isolated Docker checks and native timing workflow. Use a disposable graphical runner for real window tests. The [earlier performance guide](docs/performance.md) includes optional native capture and local vision integration tests. On Linux or another race-enabled host with a C compiler, also run the following.
 
 ```sh
 go test -race -cover -timeout 3m ./...

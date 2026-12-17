@@ -28,7 +28,8 @@ const release = buildinfo.Version
 // The builder, source allowlist and binary archive verifier must agree.
 var releaseDocs = []string{
 	"LICENSE", "THIRD_PARTY_NOTICES.txt", "README.md", "CONTRIBUTING.md", "SECURITY.md",
-	"docs/performance.md", "docs/calc.md", "docs/practice.html", "docs/verification.json", "docs/glide.png", "docs/benchmark.json",
+	"docs/performance.md", "docs/latency.md", "docs/calc.md", "docs/practice.html", "docs/glide.png",
+	"docs/sandbox-results.json", "docs/verification.json", "docs/benchmark.json",
 }
 
 type target struct{ os, arch, name string }

@@ -26,7 +26,7 @@ Windows needs [Microsoft Edge WebView2](https://developer.microsoft.com/microsof
 3. Click **Practice window** and pick a non-sensitive, visible window. Real windows start in **Guide**. Try **Scroll down** to preview a local action, or set up a vision model for open-ended requests.
 4. For input, choose **Review** or **Assist**, read the access prompt and start a task. Keep the selected window available. Use **Stop** or hold **Esc** to interrupt control. Already delivered actions cannot be undone by stopping.
 
-Use **Ctrl+Shift+Space** on Windows or **⌘⇧Space** on Mac to bring Glide forward when the shortcut is available. Use **Ctrl+,** or **⌘,** for settings. Enlarge a preview with the expand button. **Run details** shows captures, reused images, planner calls, actions, verified changes, replans and elapsed time.
+Use **Ctrl+Shift+Space** on Windows or **⌘⇧Space** on Mac to bring Glide forward when the shortcut is available. Use **Ctrl+,** or **⌘,** for settings. Enlarge a preview with the expand button. **Run details** shows captures, reused images, planner calls, actions, verified changes, replans and elapsed time. It also estimates time to first UI feedback, review and the final result. See [what the timing tests cover](docs/latency.md).
 
 **Try the browser exercise.** Open [docs/practice.html](docs/practice.html) from the extracted ZIP in a browser window with no other tabs. The trail journal runs locally and resets on reload. Pick that window in Glide. Try `check "Elevation profile"` in Guide or Review. With a vision model, try “Which contents are selected?” in Ask. In Review, try “Add a cover page, keep everything else the same, then save the preset.” Sending the exercise to a model still shares the image of the selected window.
 
@@ -40,13 +40,15 @@ Use **Ctrl+Shift+Space** on Windows or **⌘⇧Space** on Mac to bring Glide for
 | Review | Requests approval before each click, drag, scroll, key or text entry. |
 | Assist | Runs individual direct scrolling, page, zoom and tab shortcuts. Each step in a sequence and every model-proposed input needs approval. |
 
-Each approval is single-use and expires after 60 seconds. Glide checks the selected window and its pixels again before sending input. If the preview of a model action goes stale, Glide may discard that action and ask for one fresh proposal. The new input needs a new approval. For a narrow vertical change such as a blinking caret, Glide can ask you to review a new preview of an exact accessibility match or named field. It rechecks the target and every pixel again. Other local commands, switch goals, changed window bounds and a second stale preview stop. The default is ten steps with a three-minute deadline.
+Each approval is single-use and expires after 60 seconds. Glide rechecks the selected window and its pixels before acting. A changed preview invalidates approval. If it can safely refresh a named field, an accessible click or a supported keyboard target, Glide asks you again. For a model action it can instead ask for one new proposal. A second change during the same review stops the step. The default is ten steps with a three-minute deadline.
+
+After a model clicks or drags at an estimated or OCR position, Glide blocks further typing and keyboard shortcuts in that run. Place the cursor yourself and start a new task, or use a named field. Some editors expose no reliable selection information. Check the insertion point before approving any keyboard input.
 
 For supported checkboxes and switches, Glide compares the requested states with enabled controls in the selected window. If a model proposes changing more than one switch, Glide asks the same model to interpret the original request and image a second time without showing it the plan. Disagreement stops the plan. Both readings can be wrong. Review the full plan before multiple changes or a follow-up action, then approve each click separately. Glide checks all observed switch states after each click and stops on an unexpected change. Check the plan against your request. A model can misunderstand a constraint, and a verified switch change cannot prove that a document was saved. The app labels model-reported results separately. See [safety and privacy](SECURITY.md) before using live control.
 
 ### Local commands
 
-Try `scroll up`, `scroll down`, `page down`, `previous tab`, `next tab`, `zoom in`, `zoom out`, `reset zoom`, `press enter` or `type Hello, Kyoto!`. These skip the vision model in Guide, Review and Assist. Ask always treats the whole request as a question.
+Try `scroll up`, `scroll down`, `page down`, `previous tab`, `next tab`, `zoom in`, `zoom out`, `reset zoom`, `press enter`, `go to the end of the document`, `go to the start of the document` or `type Hello, Kyoto!`. These skip the vision model in Guide, Review and Assist. Ask always treats the whole request as a question. Document navigation requires review and sends Ctrl+Home or Ctrl+End on Windows, Command+Up or Command+Down on Mac. The target application decides how those keys behave.
 
 **Click by name** with `click Camera` in practice or `click "Search"` in an application. Glide looks up an exact, case-insensitive accessible control name on the device. No vision model is involved. Quote labels containing “and” or “then”. In Guide, inspect the highlighted position. In live modes, verify the proposed click before approving it. If a label is missing or ambiguous, Glide stops. To ask your vision model to locate a difficult target, use a request like `Find the search button`. macOS requires Accessibility access for label lookup.
 
@@ -125,7 +127,9 @@ The last command builds the desktop app, CLI, platform resources and ZIP for the
 
 ## Performance and scope
 
-Glide captures on request. It compares downscaled pixels directly and reuses identical frames, encoded images and local OCR results within a run. On eight checklist edits repeated three times with a warm local Gemma 4 31B model, the preview completed 24 of 24 trials with 36 model calls. The v0.1.0 build completed 18 of 24 with 69 calls. Median elapsed time across all trials fell from 2.46 s to 1.58 s. Across the 18 pairs both versions completed, it fell from 2.40 s to 2.13 s. These tests used an in-memory window and simulated approvals. See [the test method, other workloads and limitations](docs/performance.md).
+Glide captures on request. It reuses identical frames, encoded previews and local text recognition within a run. The [latency report](docs/latency.md) separates visible response, completed local work and the time a model takes to answer. The target is under 100 ms at the 95th percentile for local interactions. This is a developer preview and can exceed that target. Vision tasks can take seconds per step.
+
+The [earlier benchmarks](docs/performance.md) compare offline and model performance through v0.2.0. Use Guide first on unfamiliar applications. A model can misunderstand a control or report the wrong result. A **Verified** status applies only to the specific values Glide could check.
 
 This version targets supervised tasks in one window. It uses short dictated requests and foreground input. Continuous listening, background control, app launching, cross-window workflows and MCP are outside this release. Screens with constant animation, protected content, custom GPU rendering, modal windows or changing focus may be unsuitable.
 
