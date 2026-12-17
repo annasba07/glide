@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"image"
 	"os"
 	"os/exec"
 	"runtime"
@@ -36,7 +37,7 @@ func TestFormSubprocess(t *testing.T) {
 		clsExtra, wndExtra                 int32
 		instance, icon, cursor, background uintptr
 		menuName, className                *uint16
-	}{proc: fixtureProc, instance: instance, className: class}
+	}{proc: user32.NewProc("DefWindowProcW").Addr(), instance: instance, background: 6, className: class}
 	if ok, _, _ := user32.NewProc("RegisterClassW").Call(uintptr(unsafe.Pointer(&wc))); ok == 0 {
 		t.Fatal("class registration")
 	}
@@ -51,8 +52,8 @@ func TestFormSubprocess(t *testing.T) {
 		}
 		return h
 	}
-	// The intentionally static WM_PRINT bitmap cannot prove a form edit.
-	// Only fresh UIA values can. The normal child windows are real EDITs.
+	// Let the standard window procedure draw the seven controls. Verify
+	// edits through separate WM_GETTEXT readback as well as accessibility.
 	h := createChild(0, "GlideEditFixture", "Glide controlled form", 0x90c80000, 12, 12, 940, 400, 0)
 	defer user32.NewProc("DestroyWindow").Call(h)
 	var first uintptr
@@ -169,9 +170,11 @@ func TestWindowsForm(t *testing.T) {
 	if windows.GetForegroundWindow() != windows.HWND(handle) {
 		t.Log("fixture is not foreground on this runner, exercising read-only lookup and proposal timing")
 	}
+	trace := &formTrace{Window: w}
 	run := func(mode agent.Mode, text string) (agent.Result, time.Duration, error) {
+		trace.first, trace.last = nil, nil
 		start := time.Now()
-		res, err := agent.Run(ctx, w, nil, `fill "City" with "`+text+`"`, agent.Options{Mode: mode, Replan: true}, agent.Hooks{
+		res, err := agent.Run(ctx, trace, nil, `fill "City" with "`+text+`"`, agent.Options{Mode: mode, Replan: true}, agent.Hooks{
 			Confirm: func(_ context.Context, e agent.Event) bool {
 				return e.Source == "field" && e.Label == "City" && e.Action != nil && e.Action.Text == text
 			},
@@ -189,7 +192,7 @@ func TestWindowsForm(t *testing.T) {
 			value := fmt.Sprintf("Kyōto %d", i)
 			res, elapsed, err := run(mode, value)
 			if err != nil {
-				t.Fatalf("%s trial %d: %v (%+v)", mode, i, err, res.Stats)
+				t.Fatalf("%s trial %d: %v (%+v) %s", mode, i, err, res.Stats, trace.difference())
 			}
 			if mode == agent.Review {
 				if res.State != "done" || res.Stats.Verified != 1 {
@@ -216,6 +219,39 @@ func TestWindowsForm(t *testing.T) {
 		t.Logf("%s Windows form n=%d median=%s p95=%s max=%s", mode, len(times), times[11], times[22], times[23])
 	}
 	runtime.KeepAlive(w)
+}
+
+// Limit diagnostics to the synthetic fixture. Never log screenshots or values.
+type formTrace struct {
+	*Window
+	first, last *agent.Frame
+}
+
+func (w *formTrace) Capture(ctx context.Context, edge int) (*agent.Frame, error) {
+	f, err := w.Window.Capture(ctx, edge)
+	if w.first == nil {
+		w.first = f
+	}
+	w.last = f
+	return f, err
+}
+
+func (w *formTrace) difference() string {
+	a, b := w.first, w.last
+	if a == nil || b == nil || a.Screen != b.Screen || a.Pixels.Rect != b.Pixels.Rect {
+		return "missing frame or geometry change"
+	}
+	var box image.Rectangle
+	n := 0
+	for y := range a.Pixels.Rect.Dy() {
+		for x := range a.Pixels.Rect.Dx() {
+			if a.Pixels.RGBAAt(x, y) != b.Pixels.RGBAAt(x, y) {
+				n++
+				box = box.Union(image.Rect(x, y, x+1, y+1))
+			}
+		}
+	}
+	return fmt.Sprintf("changed pixels=%d bounds=%v", n, box)
 }
 
 func readTestEdit(parent, id uintptr) string {

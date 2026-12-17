@@ -9,9 +9,6 @@
 [hidden] { display:none !important; }
 body { margin:0; height:100vh; display:flex; flex-direction:column; overflow:hidden; user-select:none; -webkit-user-select:none; }
 body.mac header { padding-left:92px; }
-/* Keep the preview bitmap and scrolling controls independently composited
-   in WKWebView. Activity changes need not repaint the stage background. */
-body.mac #stage,body.mac #screen,body.mac #panel { transform:translateZ(0); }
 header { display:flex; align-items:center; height:66px; flex:none; gap:8px; padding:0 21px 0 26px; --wails-draggable:drag; }
 .brand { display:flex; align-items:center; font-size:23px; font-weight:710; letter-spacing:-1px; gap:8px; }
 .brand img { width:30px; height:30px; -webkit-user-drag:none; }

@@ -5,6 +5,7 @@ package desktop
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"runtime"
@@ -31,6 +32,7 @@ type Start struct {
 	Steps        int          `json:"steps"`
 	AllowControl bool         `json:"allowControl"`
 	Destination  string       `json:"destination"`
+	PreviewID    string       `json:"previewID,omitempty"`
 }
 
 type Route struct {
@@ -41,7 +43,8 @@ type Route struct {
 }
 
 type Image struct {
-	JPEG   string `json:"jpeg"`
+	JPEG   string `json:"jpeg,omitempty"`
+	ID     string `json:"id"`
 	Width  int    `json:"width"`
 	Height int    `json:"height"`
 }
@@ -194,7 +197,11 @@ func screen(f *agent.Frame) (*Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Image{JPEG: encoded, Width: f.Pixels.Rect.Dx(), Height: f.Pixels.Rect.Dy()}, nil
+	// A preview reference avoids sending the same encoded image through
+	// WebView IPC twice. It never replaces a capture, raw pixel comparison,
+	// permission check, or approval. No native frame cache survives a run.
+	sum := sha256.Sum256([]byte(encoded))
+	return &Image{JPEG: encoded, ID: base64.RawURLEncoding.EncodeToString(sum[:]), Width: f.Pixels.Rect.Dx(), Height: f.Pixels.Rect.Dy()}, nil
 }
 
 func (s *Service) Preview(parent context.Context, id string, reset bool) (*Image, error) {
@@ -320,6 +327,10 @@ func (s *Service) Run(parent context.Context, d Start) (Report, error) {
 			u.Image, err = screen(e.Frame)
 			if err != nil {
 				s.Stop()
+			} else if prev == nil && d.PreviewID == u.Image.ID {
+				// Only the first frame can refer to the image already
+				// displayed when Run was pressed. Later frames stand alone.
+				u.Image.JPEG = ""
 			}
 			prev = e.Frame
 			frameSeq = seq

@@ -9,6 +9,7 @@ on:
         options:
           - Linux, Windows x64 and Apple Silicon
           - Windows ARM64 and Intel Mac
+          - Windows x64 and Intel Mac
           - Profile Intel Mac
 
 permissions:
@@ -21,6 +22,8 @@ jobs:
       matrix:
         os: >-
           ${{ fromJSON(inputs.targets == 'Profile Intel Mac' && '["macos-26-intel"]'
+            || inputs.targets == 'Windows x64 and Intel Mac'
+            && '["windows-latest","macos-15-intel"]'
             || inputs.targets == 'Windows ARM64 and Intel Mac'
             && '["windows-11-arm","macos-15-intel"]'
             || '["ubuntu-latest","windows-latest","macos-15"]') }}

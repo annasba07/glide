@@ -5,7 +5,7 @@ async function profileRender() {
   const styles = [
     ["normal", ""],
     ["stage-layer", "#stage{transform:translateZ(0)!important}#panel,#screen{transform:none!important}"],
-    ["no-layers", "#stage,#screen,#panel{transform:none!important}"],
+    ["layers", "#stage,#screen,#panel{transform:translateZ(0)!important}"],
     ["no-shadow", "*{box-shadow:none!important;transition:none!important}"],
     ["plain", "#stage{background-image:none}#frame,#screen{border-radius:0;box-shadow:none}"],
     ["hide-preview", "#stage{visibility:hidden!important}"],

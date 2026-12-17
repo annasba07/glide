@@ -102,6 +102,11 @@ function sizeFrame() {
 }
 new ResizeObserver(sizeFrame).observe($("canvas"));
 let imageRevision = 0, displayedRevision = -1;
+let previewID = "", previewSrc = "";
+function visiblePreview() {
+  return !$("frame").hidden && image.complete && image.naturalWidth &&
+    image.getAttribute("src") === previewSrc ? previewID : "";
+}
 image.onload = () => {
   const revision = imageRevision;
   sizeFrame();
@@ -140,8 +145,24 @@ function marker(action) {
   if ($("lightbox").open) magnify();
 }
 function showFrame(frame) {
-  if (!frame?.jpeg) return;
+  if (!frame?.jpeg) {
+    if (frame?.id && frame.id === visiblePreview()) {
+      marker();
+      return true;
+    }
+    // A reordered event or an invalid reference must never show a marker
+    // or enable approval on top of the wrong image.
+    previewID = previewSrc = "";
+    imageRevision++;
+    image.removeAttribute("src");
+    $("frame").hidden = true;
+    $("loading").hidden = false;
+    $("loading").textContent = "Preview unavailable. Refresh before continuing.";
+    return false;
+  }
   const src = "data:image/jpeg;base64," + frame.jpeg;
+  previewSrc = src;
+  previewID = frame.id || "";
   // An identical, already decoded preview is common just before approval.
   // Assigning src again invalidates layout and schedules a new decode.
   if (image.getAttribute("src") !== src || !image.naturalWidth) {
@@ -152,6 +173,7 @@ function showFrame(frame) {
   $("loading").hidden = true;
   $("frame").hidden = false;
   marker();
+  return true;
 }
 
 function clearActivity(clearText = true, syncControls = true) {
@@ -172,16 +194,23 @@ function clearActivity(clearText = true, syncControls = true) {
 
 async function preview(reset = false) {
   busy = true;
-  $("frame").hidden = true;
-  imageRevision++;
-  image.removeAttribute("src");
-  $("loading").hidden = false;
+  // Keep the synthetic list in place until its reset arrives. Unloading
+  // and reinserting it forces two full repaints and a visible flash.
+  const clearFrame = () => {
+    $("frame").hidden = true;
+    imageRevision++;
+    previewID = previewSrc = "";
+    image.removeAttribute("src");
+    $("loading").hidden = false;
+  };
+  if (!reset || !isPractice() || !visiblePreview()) clearFrame();
   $("loading").textContent = "Preparing preview…";
   clearActivity(false, reset);
   if (!reset) details();
   try {
     showFrame(await call("Preview", target.id, reset));
   } catch (e) {
+    clearFrame();
     $("loading").textContent = errorText(e);
   } finally {
     busy = false;
@@ -388,8 +417,7 @@ async function enableApproval(e) {
 function applyUpdate(e) {
   if (e.id !== current?.id) return;
   if (e.image && e.sequence > lastImage) {
-    lastImage = e.sequence;
-    showFrame(e.image);
+    lastImage = showFrame(e.image) ? e.sequence : 0;
   }
   if (e.sequence <= serial) return;
   serial = e.sequence;
@@ -553,7 +581,7 @@ async function run(event) {
   stopSpeech();
   const d = {
     id: crypto.getRandomValues(new Uint32Array(4)).join("-"),
-    window: target.id, mode, task: $("task").value.trim(),
+    window: target.id, mode, task: $("task").value.trim(), previewID: visiblePreview(),
     useModel: prefs.useModel, steps: prefs.limit, edge: prefs.edge,
     provider: {kind:prefs.kind, model:prefs.model, base:prefs.base, key:prefs.key}
   };

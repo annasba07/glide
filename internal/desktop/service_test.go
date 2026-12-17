@@ -97,6 +97,40 @@ func TestPracticeAndApproval(t *testing.T) {
 	}
 }
 
+func TestPreviewReferenceOnlyForIdenticalInitialImage(t *testing.T) {
+	for _, match := range []bool{true, false} {
+		var s *Service
+		var frames []*Image
+		s = New(func(u Update) {
+			if u.Image != nil {
+				frames = append(frames, u.Image)
+			}
+			if u.Stage == "approval" {
+				if u.Image == nil || u.FrameSequence != u.Sequence || !s.Decide(u.ID, u.Challenge, true) {
+					t.Fatal("approval lost its preview or single-use challenge")
+				}
+			}
+		}, nil)
+		before, err := s.Preview(t.Context(), Practice, true)
+		if err != nil || before.ID == "" || before.JPEG == "" {
+			t.Fatal("empty initial preview", err)
+		}
+		d := request()
+		d.PreviewID = before.ID
+		if !match {
+			d.PreviewID += "-bad"
+		}
+		r, err := s.Run(t.Context(), d)
+		if err != nil || r.State != "done" || r.Stats.Verified != 1 || r.Stats.Captures < 3 || len(frames) != 2 {
+			t.Fatal("missing capture or verification", r.Stats, err)
+		}
+		if frames[0].ID != before.ID || (frames[0].JPEG == "") != match ||
+			(!match && frames[0].JPEG != before.JPEG) || frames[1].ID == before.ID || frames[1].JPEG == "" {
+			t.Fatal("wrong image reference", match)
+		}
+	}
+}
+
 func TestLocalSequenceAvoidsConfiguredProvider(t *testing.T) {
 	d := request()
 	d.Task = "Click Camera then click Headphones"
