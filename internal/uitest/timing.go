@@ -11,6 +11,7 @@ import (
 type Sample struct {
 	Case                    string
 	Feedback, Result, Paint float64
+	Sent, SentPaint         float64
 	From, Through           int64
 }
 
@@ -60,7 +61,8 @@ func (r Report) Check(t *testing.T, label string, n int, form, edit bool) {
 	slices.Sort(r.Idle)
 	t.Logf("%s idle two frames n=%d p50=%.1f p95=%.1f max=%.1f ms", label, len(r.Idle), r.Idle[11], r.Idle[22], r.Idle[23])
 	for _, name := range names {
-		var feedback, result, paint []float64
+		var feedback, result, paint, sent, sentPaint []float64
+		isEdit := name == "field-apply" || name == "pair-next" || name == "pair-finish"
 		var slowest Sample
 		index := 0
 		for _, s := range r.Samples {
@@ -69,6 +71,15 @@ func (r Report) Check(t *testing.T, label string, n int, form, edit bool) {
 			}
 			if s.Feedback < 0 || s.Result < 0 || s.Paint <= 0 || s.Paint < s.Result || math.IsNaN(s.Feedback+s.Result+s.Paint) {
 				t.Fatalf("invalid timing: %+v", s)
+			}
+			if isEdit {
+				if s.Sent <= 0 || s.Sent > s.Result || s.SentPaint < s.Sent || math.IsNaN(s.Sent+s.SentPaint) {
+					t.Fatalf("missing or invalid edit handoff: %+v", s)
+				}
+				sent = append(sent, s.Sent)
+				sentPaint = append(sentPaint, s.SentPaint)
+			} else if s.Sent != 0 || s.SentPaint != 0 {
+				t.Fatal("unexpected input", name)
 			}
 			feedback = append(feedback, s.Feedback)
 			result = append(result, s.Result)
@@ -96,8 +107,11 @@ func (r Report) Check(t *testing.T, label string, n int, form, edit bool) {
 		for _, m := range []struct {
 			name   string
 			values []float64
-		}{{"feedback", feedback}, {"result", result}, {"paint", paint}} {
+		}{{"feedback", feedback}, {"sent", sent}, {"sent-paint", sentPaint}, {"result", result}, {"paint", paint}} {
 			v := m.values
+			if len(v) == 0 {
+				continue
+			}
 			slices.Sort(v)
 			quantile := func(p int) float64 { return v[(len(v)*p-1)/100] }
 			miss, _ := slices.BinarySearch(v, 100.0)

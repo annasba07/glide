@@ -427,7 +427,7 @@ async function enableApproval(e) {
     if (t.decision) {
       // Close this measurement before the user starts thinking about
       // the new decision. A replacement preview is a separate review.
-      t.intervals.push({start:t.decision.start, end:review});
+      t.intervals.push({...t.decision, end:review});
       t.decision = null;
     }
   } catch {
@@ -483,7 +483,12 @@ function applyUpdate(e) {
     case "waiting": marker(e.action); step(describe(e.action, e.label), true); break;
     case "applied":
       step(describe(e.action, e.label), false);
-      if (e.source === "field") step("Checking field values…", true);
+      if (e.source === "field") {
+        $("heading").textContent = "Checking the edit";
+        step("Checking field values…", true);
+        const decision = current.timing.decision;
+        if (decision?.name === "Last approval") decision.sent = afterPaint();
+      }
       break;
     case "suggested":
       const change = e.changes?.[0];
@@ -597,8 +602,10 @@ function showStats(s, timing) {
     else measure("Start task to result", timing.result, timing.accepted);
   } else if (timing.review) measure("Run to first review", timing.review);
   for (const [i, interval] of timing.intervals.entries()) {
+    if (interval.sent) measure("Approval " + (i+1) + " to edit sent", interval.sent, interval.start);
     measure("Approval " + (i+1) + " to next review", interval.end, interval.start);
   }
+  if (timing.decision?.sent) measure("Last approval to edit sent", timing.decision.sent, timing.decision.start);
   if (timing.decision) measure(timing.decision.name + " to result", timing.result, timing.decision.start);
   measure("Run to result", timing.result);
 }

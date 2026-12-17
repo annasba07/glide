@@ -13,6 +13,8 @@ The [release measurements](https://github.com/annasba07/glide/releases/download/
 
 ## Windows
 
+**Edit sent** in Run details estimates when Glide could show that the native assignment returned. It does not establish that the value was accepted or stayed correct. In the release tests only, the test host first reads all three fixture fields through `WM_GETTEXT` before delivering that event. The `sent` metric therefore includes confirmation of all three values in the fixture. `sent-paint` adds two animation callbacks. Glide still captures the window, checks the requested group again and prepares the next approval or the final result. A third-party app can apply a change asynchronously or refuse it. The test does not measure when a human can read the text in a separate window.
+
 In the [Windows x64 test](https://github.com/annasba07/glide/actions/runs/50160004284/job/154680065221) at [d6fb998](https://github.com/annasba07/glide/tree/d6fb998), all 90 native edits passed independent readback. Estimated display time stayed below 80 ms for each edit. One of the 540 total interactions crossed 100 ms. A three-change practice task took 219.6 ms. The slowest first response was 39.6 ms.
 
 **What the columns mean.** Each time is in milliseconds, from a single click. Feedback estimates the first heading update. Result measures when the matching state was ready in the UI. Display adds image decoding when relevant and two animation callbacks. The user’s thinking time between decisions is excluded.
@@ -62,6 +64,8 @@ The fourth run passed all 180 independent edit checks. All 90 standard Win32 dis
 
 In a [separate timing test](https://github.com/annasba07/glide/actions/runs/50166614768/job/154703404038), looking up the six accessible control names took 10.3 ms p95 sequentially, 7.9 ms with two workers, 7.6 ms with three and 7.9 ms with six. That runner took 126.4 ms p95 from approval to the next review on the nested form. Glide now uses up to three workers for name discovery and enumerates the controls again before reading any values. Writes remain sequential.
 
+[Bounded discovery in the WebView test](https://github.com/annasba07/glide/actions/runs/50167505422/job/154706551290) still exceeded the target on the nested form. The final decision reached 171.6 ms p95 and 203.6 ms maximum through the display estimate. The standard form stayed below 95 ms. All 180 assignments passed independent readback. Faster metadata lookup alone cannot bound another application's drawing time.
+
 ### Earlier Windows failures
 
 - One Win32 draw can omit a control's text. The [first version requiring matching images](https://github.com/annasba07/glide/actions/runs/50152506199/job/154653647106) took 124.7 ms p95 for an edit and 141.4 ms for the next review. A [repeat](https://github.com/annasba07/glide/actions/runs/50153396134/job/154656764292) stopped at edit 88.
@@ -90,6 +94,8 @@ Apple Silicon has also missed the target. An [earlier test](https://github.com/a
 In that last run, the Intel Mac still took 154 ms p95 to show the consent dialog and 101 ms p95 to display the model wait status. [Apple Silicon on the same commit](https://github.com/annasba07/glide/actions/runs/50164939992/job/154697538828) returned all 300 estimates within 98 ms. Its independent pixel observations were 41.5 ms and 35.6 ms at p95 and 69.2 ms maximum.
 
 A [test without a full-window consent backdrop](https://github.com/annasba07/glide/actions/runs/50166614768/job/154703404580) measured 89 ms and 80 ms p95 for the consent and wait screens. In the same run one and three checklist changes took 267 ms and 217 ms p95. The longest estimate was 494 ms. Performance on these shared machines remains variable.
+
+With the monotonic clock, [Intel on macOS 15](https://github.com/annasba07/glide/actions/runs/50167511003/job/154706567910) recorded 228.9 ms and 131.6 ms p95 on the two pixel tests. One read lasted 403.3 ms. The highest p95 for first response was 126 ms. The [Apple Silicon job](https://github.com/annasba07/glide/actions/runs/50167511003/job/154706568418) on the same commit recorded 74.1 ms and 71.4 ms p95 and one pixel observation at 101.6 ms. [A separate Intel test on macOS 26](https://github.com/annasba07/glide/actions/runs/50168031292/job/154708345097) omitted the independent observer. All 340 interface states were ready in 68 ms or less, but the approval display estimate still reached 155 ms p95. The OS and runner also differed.
 
 Two idle animation frames often take 67 ms on the hosted Intel machines. In one run a review was ready in 11 ms and its display estimate was 224 ms. The independent observer itself took up to 210 ms for one read in the lighter-shadow run. It adds load and uses [a deprecated Core Graphics function](https://developer.apple.com/documentation/coregraphics/cgwindowlistcreateimage) on a seven-point strip of its own window. Glide uses [ScreenCaptureKit](https://developer.apple.com/documentation/screencapturekit) to capture a selected application. No native timing above covers real permission dialogs, speech or Accessibility edits in another Mac application.
 

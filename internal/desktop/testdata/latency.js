@@ -99,13 +99,20 @@ function chooseMode(name) {
 
 async function pendingStep(name, button, condition) {
   const heading = $("heading").textContent;
+  const edit = ["field-apply", "pair-next", "pair-finish"].includes(name);
+  const appliedCount = () => $("steps").querySelectorAll("li:not(.pending)").length;
+  const before = edit ? appliedCount() : 0;
   const start = performance.now();
   $(button).click();
   const response = until(() => $("heading").textContent !== heading, name + " feedback").then(nextPaint);
+  // On Windows the test host independently reads the three native fields
+  // before delivering this update. An invalidated review has no input.
+  const sent = edit && until(() => appliedCount() > before || condition(), "edit sent")
+    .then(async at => appliedCount() > before ? {sent:at-start, sentPaint:await nextPaint()-start} : {});
   const result = await until(condition, name);
   if ((name.startsWith("pair-") || name.startsWith("field")) && !name.endsWith("consent")) await $("screen").decode();
   const paint = await nextPaint();
-  return {case:name, feedback:(await response) - start, result:result - start, paint:paint - start};
+  return {case:name, feedback:(await response) - start, result:result - start, paint:paint - start, ...await sent};
 }
 async function run() {
   const samples = [], idle = [];
@@ -325,7 +332,7 @@ async function run() {
         await accept("pair-finish", ...hotel, n+2*i+1);
       }
       await checkTimingLabels("Run to consent", "Start task to review", "Approval 1 to next review",
-        "Last approval to result");
+        "Last approval to edit sent", "Last approval to result");
     }
     // Measure idle two-frame cadence separately after all trials. Never
     // subtract it from a timing or discard a slow user interaction.

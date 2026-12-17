@@ -230,13 +230,16 @@ input[type=checkbox] { width:15px; height:15px; accent-color:var(--blue); margin
 }
 /* Use thin outlines in WKWebView. Wide, blurred shadows are costly
    on software-rendered Macs. Keep the normal composition path. */
-body.mac #frame { box-shadow:none; outline:1px solid #24325824; }
-body.mac dialog { box-shadow:none; outline:1px solid var(--line); }
+body.mac * { box-shadow:none !important; transition:none !important; }
+body.mac #frame { outline:1px solid #24325824; }
+body.mac dialog { outline:1px solid var(--line); }
+body.mac .marker { outline:3px solid var(--blue); }
+body.mac #composer:focus-within { outline:2px solid #6079d329; }
+body.mac #changes li[aria-current] { border-left:3px solid #6279d3; }
+body.mac button:active:enabled { outline:2px solid #34417588; outline-offset:-2px; }
 /* Keep the native modal focus trap. An opaque sheet with a crisp border
    avoids blending the entire window when consent opens and closes. */
 body.mac #consent::backdrop { background:transparent; }
-body.mac #consent { outline:2px solid var(--blue); box-shadow:0 0 0 6px #17245222; }
+body.mac #consent { outline:2px solid var(--blue); }
 body.mac #consent .dialogTitle { border-bottom:1px solid var(--line); padding-bottom:12px; }
-body.mac #composer:not(:focus-within),body.mac button:not(:active),body.mac .glass { box-shadow:none; }
-body.mac button:hover { transition:none; }
 @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }

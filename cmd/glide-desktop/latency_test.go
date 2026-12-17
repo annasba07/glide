@@ -147,7 +147,17 @@ import {Events as TestEvents} from "/wails/runtime.js";
 	})
 	var app *application.App
 	var send func(desktop.Update)
+	// The fixture has synchronous, local text boxes. Check every value
+	// before sending "applied" to the renderer, then check a second time
+	// after the displayed result. This adds overhead to both timings.
+	var edits int
 	s := desktop.New(func(u desktop.Update) {
+		if testFieldWrite() && !u.Practice && u.Source == "field" && u.Stage == "applied" {
+			if err := readback(formID, edits); err != nil {
+				fmt.Println("Form check: immediate readback failed", edits, err)
+			}
+			edits++
+		}
 		start := time.Now()
 		send(u)
 		if testFieldWrite() && !u.Practice && (u.Stage == "applied" || u.Stage == "approval" || u.Stage == "observed") {
@@ -251,7 +261,9 @@ func TestPracticeWebView(t *testing.T) {
 				phases[stage] = append(phases[stage], publish)
 			}
 		}
-		if strings.Contains(line, "Form check:") || strings.Contains(line, "Strip error:") || strings.Contains(line, "First practice strip") {
+		if strings.Contains(line, "Form check:") {
+			t.Error(line)
+		} else if strings.Contains(line, "Strip error:") || strings.Contains(line, "First practice strip") {
 			t.Log(line)
 		}
 		if _, data, ok := strings.Cut(line, "GLIDE_TIMINGS "); ok {
@@ -259,6 +271,9 @@ func TestPracticeWebView(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+	}
+	if testFieldWrite() && len(phases["applied"]) != 3*webTrials {
+		t.Errorf("expected %d verified dispatches, got %d", 3*webTrials, len(phases["applied"]))
 	}
 	for label, values := range phases {
 		slices.Sort(values)
