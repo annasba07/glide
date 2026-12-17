@@ -60,6 +60,17 @@ jobs:
           plutil -lint dist/darwin-*/Glide.app/Contents/Info.plist
           codesign --verify --strict dist/darwin-*/Glide.app
           dist/darwin-*/glide demo --task "Click Camera"
+      - if: matrix.os == 'macos-15-intel'
+        name: Verify Apple Silicon cross-build and ad hoc signature
+        run: |
+          go run ./tools/package -target darwin/arm64
+          plutil -lint dist/darwin-arm64/Glide.app/Contents/Info.plist
+          codesign --verify --strict dist/darwin-arm64/Glide.app
+          lipo dist/darwin-arm64/Glide.app/Contents/MacOS/Glide -verify_arch arm64
+          lipo dist/darwin-arm64/glide -verify_arch arm64
+          cd dist
+          shasum -a 256 *.zip > SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |

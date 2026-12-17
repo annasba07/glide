@@ -102,9 +102,12 @@ func sampleStrip(ctx context.Context, id uint32, x, y, step, height int) ([]uite
 	}
 	var r stripRect
 	if int(field("kCGWindowOwnerPID").Send(sel("intValue"))) != os.Getpid() ||
-		!rect(field("kCGWindowBounds"), &r) || int(r.W) <= x+4 || int(r.H) < height || y+3*step+4 >= height {
+		!rect(field("kCGWindowBounds"), &r) || int(r.W) <= x+4 || int(r.H)+1 < height || y+3*step+4 >= height {
 		return nil, fmt.Errorf("invalid test region %d %d %d %d within %.0fx%.0f", x, y, step, height, r.W, r.H)
 	}
+	// Core Graphics may report fractional points when the test window is
+	// centered. WebKit rounds innerHeight to an integer.
+	height = min(height, int(r.H))
 	h := 3*step + 7
 	region := stripRect{r.X + float64(x-3), r.Y + r.H - float64(height) + float64(y-3), 7, float64(h)}
 	dest := stripRect{W: 7, H: float64(h)}

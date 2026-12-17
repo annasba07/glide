@@ -202,7 +202,7 @@ func (w *Window) verifyEdit(ctx context.Context, area image.Rectangle, pt image.
 	return w.verify(ctx, area, &pt)
 }
 
-func (w *Window) Apply(ctx context.Context, f *agent.Frame, a agent.Action) error {
+func (w *Window) apply(ctx context.Context, f *agent.Frame, a agent.Action, want *agent.TextFocus) error {
 	if err := dispatchable(ctx, w, f, a); err != nil {
 		return err
 	}
@@ -215,6 +215,9 @@ func (w *Window) Apply(ctx context.Context, f *agent.Frame, a agent.Action) erro
 	}
 	check := func(pt *image.Point) error { return w.verify(ctx, f.Screen, pt) }
 	if !a.Pointer() {
+		if err := w.verifyKeyboard(ctx, f, want, true); err != nil {
+			return err
+		}
 		if err := check(nil); err != nil {
 			return err
 		}
@@ -227,7 +230,14 @@ func (w *Window) Apply(ctx context.Context, f *agent.Frame, a agent.Action) erro
 		}
 		// Stay below the Quartz Unicode event limit, including surrogate pairs.
 		text := []rune(a.Text)
+		first := true
 		for len(text) > 0 {
+			if !first {
+				if err := w.verifyKeyboard(ctx, f, want, false); err != nil {
+					return err
+				}
+			}
+			first = false
 			if err := check(nil); err != nil {
 				return err
 			}

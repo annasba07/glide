@@ -182,6 +182,7 @@ type run struct {
 	history                             []Action
 	lastLabel                           string
 	visualFocus                         bool
+	keyboard                            keyboardCheck
 	afterFollowUp                       bool
 	plannerReply                        bool
 	verified                            []Switch
@@ -278,6 +279,9 @@ const (
 )
 
 func (r *run) propose(pass planningPass) (Action, error) {
+	if pass == primary {
+		r.keyboard = r.observeKeyboard()
+	}
 	if r.local() {
 		return r.commands[r.step-1], nil
 	}
@@ -423,6 +427,11 @@ func (r *run) review(a Action) (bool, error) {
 			}
 		}
 		// Finish potentially slow accessibility work before the final pixel check.
+		if keyboardAction(a) {
+			if err := r.keyboard.verify(r.ctx, r.frame); err != nil {
+				return false, err
+			}
+		}
 		if err := r.checkLabel(a); err != nil {
 			return false, err
 		}
@@ -457,7 +466,8 @@ func (r *run) review(a Action) (bool, error) {
 		} else if narrow {
 			// A narrow difference can also mean focus moved. A pointer
 			// estimate, OCR hit or key cannot identify where an edit goes.
-			if !needs || r.plan != nil || r.source != "accessibility" || r.label == "" || a.Op != "click" {
+			resolvedClick := r.source == "accessibility" && r.label != "" && a.Op == "click"
+			if !needs || r.plan != nil || !(resolvedClick || r.keyboard.canRefresh(a, r.local())) {
 				return false, ErrStale
 			}
 		}
@@ -493,8 +503,13 @@ func (r *run) dispatch(a Action) (bool, error) {
 	// Changed pixels can indicate a moved cursor, a selection or just a
 	// hover. A visual estimate cannot establish a destination for keyboard
 	// input. Waiting, replanning or another screenshot cannot prove it.
-	if r.visualFocus && (a.Op == "type" || a.Op == "key") {
-		return false, ErrUnconfirmedFocus
+	if keyboardAction(a) {
+		if r.visualFocus {
+			return false, ErrUnconfirmedFocus
+		}
+		if r.keyboard.err != nil {
+			return false, r.keyboard.err
+		}
 	}
 	if r.unchanged && len(r.history) > 0 {
 		prior := r.history[len(r.history)-1]
@@ -524,6 +539,8 @@ func (r *run) dispatch(a Action) (bool, error) {
 	t := time.Now()
 	if r.fields != nil {
 		err = r.target.(FieldTarget).ReplaceField(r.ctx, r.frame, r.fields.expect[r.fields.index], a.Text)
+	} else if keyboardAction(a) && r.keyboard.reader != nil {
+		err = r.keyboard.reader.ApplyKeyboard(r.ctx, r.frame, a, r.keyboard.before)
 	} else {
 		err = r.target.Apply(r.ctx, r.frame, a)
 	}

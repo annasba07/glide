@@ -169,6 +169,30 @@ func TestWindowsForm(t *testing.T) {
 	}
 	if windows.GetForegroundWindow() != windows.HWND(handle) {
 		t.Log("fixture is not foreground on this runner, exercising read-only lookup and proposal timing")
+	} else {
+		t.Run("Selection", func(t *testing.T) {
+			// Only select a range inside the synthetic child. No OS input.
+			edit, _, _ := user32.NewProc("GetDlgItem").Call(handle, 50)
+			set := func(start, end uintptr) {
+				user32.NewProc("SendMessageW").Call(edit, 0x00b1, start, end) // EM_SETSEL
+			}
+			defer set(0, 0)
+			set(1, 4)
+			observed, err := w.KeyboardFocus(ctx, f)
+			if err != nil || observed.Identity == "" || observed.Bounds != initial[0].Bounds || observed.Start != 1 || observed.End != 4 {
+				t.Fatalf("unexpected selection state: %v", err)
+			}
+			if err := w.verifyKeyboard(ctx, f, &observed, true); err != nil {
+				t.Fatal(err)
+			}
+			set(3, 3)
+			if err := w.verifyKeyboard(ctx, f, &observed, true); err != agent.ErrStale {
+				t.Fatal("moved insertion point accepted", err)
+			}
+			if readTestEdit(handle, 50) != "initial" {
+				t.Fatal("reading a selection changed the value")
+			}
+		})
 	}
 	trace := &formTrace{Window: w}
 	run := func(mode agent.Mode, text string) (agent.Result, time.Duration, error) {

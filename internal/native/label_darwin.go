@@ -16,6 +16,8 @@ import (
 )
 
 var (
+	axTimeout                                                             func(objc.ID, float32) int32
+	cfEqual                                                               func(objc.ID, objc.ID) bool
 	trusted                                                               func() bool
 	createApp                                                             func(int32) objc.ID
 	axCopy                                                                func(objc.ID, objc.ID, *objc.ID) int32
@@ -36,6 +38,7 @@ var loadAX = sync.OnceValue(func() error {
 		return err
 	}
 	return link(lib, map[string]any{
+		"AXUIElementSetMessagingTimeout": &axTimeout, "CFEqual": &cfEqual,
 		"AXIsProcessTrusted": &trusted, "AXUIElementCreateApplication": &createApp,
 		"AXUIElementCopyAttributeValue": &axCopy, "AXUIElementCopyMultipleAttributeValues": &axCopyMany,
 		"AXUIElementSetAttributeValue": &axSet, "AXUIElementIsAttributeSettable": &axSettable,
@@ -124,6 +127,48 @@ func axSwitch(node, info objc.ID, area image.Rectangle, out *[]agent.Switch) err
 	return nil
 }
 
+// Return exactly one retained window for this app and rectangle.
+func axWindow(ctx context.Context, app objc.ID, area image.Rectangle) (objc.ID, error) {
+	var list objc.ID
+	if axCopy(app, axString("AXWindows"), &list) != 0 || list == 0 {
+		return 0, errMissing
+	}
+	defer cfRelease(list)
+	if cfType(list) != cfArrayType() {
+		return 0, errMissing
+	}
+	// Public Accessibility API identifies windows by their app and frame.
+	// Avoid a private window-ID API and decline overlapping candidates.
+	var root objc.ID
+	geometry := axList("AXPosition", "AXSize")
+	count := int(list.Send(sel("count")))
+	if count > 80 {
+		return 0, errAccessibility
+	}
+	for i := range count {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+		window := valueAt(list, i, axNodeType())
+		var attrs objc.ID
+		if window == 0 || axCopyMany(window, geometry, 0, &attrs) != 0 || attrs == 0 {
+			return 0, errAccessibility
+		}
+		r := axBounds(attrs, 0)
+		cfRelease(attrs)
+		if r == area {
+			if root != 0 {
+				return 0, agent.ErrLabelAmbiguous
+			}
+			root = window
+		}
+	}
+	if root == 0 {
+		return 0, errAccessibility
+	}
+	return cfRetain(root), nil
+}
+
 func (w *Window) findLabel(ctx context.Context, area image.Rectangle, label string) (image.Rectangle, error) {
 	return w.inspect(ctx, area, label, nil, nil)
 }
@@ -143,43 +188,11 @@ func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string
 		return image.Rectangle{}, errMissing
 	}
 	defer cfRelease(app)
-	var list objc.ID
-	if axCopy(app, axString("AXWindows"), &list) != 0 || list == 0 {
-		return image.Rectangle{}, errMissing
+	root, err := axWindow(ctx, app, area)
+	if err != nil {
+		return image.Rectangle{}, err
 	}
-	defer cfRelease(list)
-	if cfType(list) != cfArrayType() {
-		return image.Rectangle{}, errMissing
-	}
-	// Public Accessibility API identifies windows by their app and frame.
-	// Avoid a private window-ID API and decline overlapping candidates.
-	var root objc.ID
-	geometry := axList("AXPosition", "AXSize")
-	count := int(list.Send(sel("count")))
-	if count > 80 {
-		return image.Rectangle{}, errAccessibility
-	}
-	for i := range count {
-		if err := ctx.Err(); err != nil {
-			return image.Rectangle{}, err
-		}
-		window := valueAt(list, i, axNodeType())
-		var attrs objc.ID
-		if window == 0 || axCopyMany(window, geometry, 0, &attrs) != 0 || attrs == 0 {
-			return image.Rectangle{}, errAccessibility
-		}
-		r := axBounds(attrs, 0)
-		cfRelease(attrs)
-		if r == area {
-			if root != 0 {
-				return image.Rectangle{}, agent.ErrLabelAmbiguous
-			}
-			root = window
-		}
-	}
-	if root == 0 {
-		return image.Rectangle{}, errAccessibility
-	}
+	defer cfRelease(root)
 	// Request metadata in one call per node. Reading values comes later,
 	// after establishing a safe role for the requested control.
 	keys := axList("AXTitle", "AXDescription", "AXPosition", "AXSize", "AXEnabled", "AXSubrole", "AXVisibleChildren", "AXChildren")

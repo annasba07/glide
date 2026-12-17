@@ -221,7 +221,7 @@ func (w *Window) verifyEdit(ctx context.Context, area image.Rectangle, pt image.
 	return w.checkFocus()
 }
 
-func (w *Window) Apply(ctx context.Context, f *agent.Frame, a agent.Action) error {
+func (w *Window) apply(ctx context.Context, f *agent.Frame, a agent.Action, want *agent.TextFocus) error {
 	if err := dispatchable(ctx, w, f, a); err != nil {
 		return err
 	}
@@ -234,6 +234,12 @@ func (w *Window) Apply(ctx context.Context, f *agent.Frame, a agent.Action) erro
 		return err
 	}
 	if !a.Pointer() {
+		if err := w.verifyKeyboard(ctx, f, want, true); err != nil {
+			return err
+		}
+		if err := check(); err != nil {
+			return err
+		}
 		if err := w.checkFocus(); err != nil {
 			return err
 		}
@@ -246,7 +252,14 @@ func (w *Window) Apply(ctx context.Context, f *agent.Frame, a agent.Action) erro
 		}
 		// Small batches allow emergency stop and focus checks during typing.
 		runes := []rune(a.Text)
+		first := true
 		for len(runes) > 0 {
+			if !first {
+				if err := w.verifyKeyboard(ctx, f, want, false); err != nil {
+					return err
+				}
+			}
+			first = false
 			if err := check(); err != nil {
 				return err
 			}
