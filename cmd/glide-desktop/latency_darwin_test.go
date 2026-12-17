@@ -38,6 +38,7 @@ func stripHandler(parent context.Context, window func() *application.WebviewWind
 			// Prevent resets from overtaking the observation of a slow
 			// update. The timing uses the first matching sample collected
 			// since the click, including samples before this request.
+			requested := time.Now().UnixMicro()
 			wait, cancel := context.WithTimeout(ctx, 2*time.Second)
 			defer cancel()
 			for {
@@ -46,9 +47,13 @@ func stripHandler(parent context.Context, window func() *application.WebviewWind
 					http.Error(w, "no matching pixels for "+target, http.StatusRequestTimeout)
 					return
 				case f := <-seen:
-					if f.Shows(target) {
+					if f.Start >= requested && f.Shows(target) {
 						w.Header().Set("Content-Type", "text/plain")
-						_, _ = w.Write([]byte("ok"))
+						stamp := f.End
+						if target == "before" {
+							stamp = f.Start
+						}
+						_, _ = fmt.Fprint(w, stamp)
 						return
 					}
 				}

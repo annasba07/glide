@@ -38,16 +38,18 @@ func (r Report) CheckDisplay(t *testing.T, frames []Strip, trials int) {
 			at := s.Epoch * 1000
 			baseline, found := false, false
 			for _, f := range frames {
-				if s.From <= 0 || f.Start < s.From*1000 {
+				if s.From <= 0 || f.Start < s.From {
 					continue
 				}
-				if f.End <= at && f.Shows("before") {
+				// The browser received this exact baseline before clicking.
+				// Its Date.now() clock truncates to whole milliseconds.
+				if f.Start == s.From && f.End < at+1000 && f.Shows("before") {
 					baseline = true
 				}
 				if f.Start < at {
 					continue
 				}
-				if f.End > (s.Through+1)*1000 {
+				if f.End > s.Through {
 					break
 				}
 				if f.Shows(name) {

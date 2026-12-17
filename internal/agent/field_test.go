@@ -228,6 +228,31 @@ func TestNamedFieldRedrawInvalidatesApproval(t *testing.T) {
 	}
 }
 
+type laggingForm struct {
+	*form
+	remaining int
+}
+
+func (d *laggingForm) Synchronous() bool { return false }
+func (d *laggingForm) Fields(ctx context.Context, f *Frame, labels []string) ([]Field, error) {
+	got, err := d.form.Fields(ctx, f, labels)
+	if err == nil && len(d.writes) != 0 && d.remaining > 0 {
+		d.remaining--
+		got[0].Digest = digest("old value")
+	}
+	return got, err
+}
+
+func TestFieldReadbackMayLagWithoutRepeatingTheEdit(t *testing.T) {
+	for _, lag := range []int{0, 1, 2} {
+		d := &laggingForm{form: newForm(), remaining: lag}
+		r, err := Run(t.Context(), d, nil, `fill "City" with "Valencia"`, Options{Mode: Review}, Hooks{Confirm: yes})
+		if err != nil || r.Stats.Verified != 1 || r.Stats.Applied != 1 || len(d.writes) != 1 || r.Stats.Captures != 3+lag {
+			t.Fatal(lag, r.Stats, err, d.writes)
+		}
+	}
+}
+
 func TestFieldEffectsStopOnMismatch(t *testing.T) {
 	for _, inject := range []string{"ignore", "other", "swap", "trim", "removed", "interrupted"} {
 		t.Run(inject, func(t *testing.T) {

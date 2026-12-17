@@ -147,6 +147,7 @@ func TestWindowsForm(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Run("CaptureCosts", func(t *testing.T) { profileWindow(t, w, f) })
+	t.Run("StableForm", func(t *testing.T) { comparePrints(t, w, f) })
 	for _, label := range []string{"Private", "Missing", "Repeated", "Disabled", "Read only"} {
 		if _, err := w.Fields(ctx, f, []string{label}); err == nil {
 			t.Errorf("field %s must be blocked", label)
@@ -286,6 +287,43 @@ func readTestEdit(parent, id uintptr) string {
 }
 
 // Separate the costs of native primitives on the same test-owned HWND.
+func comparePrints(t *testing.T, w *Window, f *agent.Frame) {
+	defer physicalPixels()()
+	// Compare identical, untouched controls. Alternate a plain PrintWindow
+	// with a bounded WM_NULL round trip to the owner. Only log counts.
+	dx, dy := f.Screen.Dx(), f.Screen.Dy()
+	var modes [2]map[[32]byte]int
+	for j := range modes {
+		modes[j] = make(map[[32]byte]int)
+	}
+	pixels := make([]uint32, dx*dy)
+	for i := range 160 {
+		s, err := newSurface(dx, dy)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ok, _, _ := printWindow.Call(w.handle, s.dc, 0)
+		if i%2 == 1 && ok != 0 {
+			ok, _, _ = selectionMessage.Call(w.handle, 0, 0, 0, 0x23, 30, 0)
+		}
+		gdiFlush.Call()
+		if ok == 0 || !resizeBGR(unsafe.Slice((*uint32)(s.bits), len(pixels)), dx, dy, pixels, dx, dy) {
+			s.close()
+			t.Fatal("fixture did not draw")
+		}
+		s.close()
+		key := sha256.Sum256(unsafe.Slice((*byte)(unsafe.Pointer(&pixels[0])), len(pixels)*4))
+		modes[i%2][key]++
+	}
+	for i, samples := range modes {
+		majority := 0
+		for _, n := range samples {
+			majority = max(majority, n)
+		}
+		t.Logf("Form capture round-trip=%v n=80 distinct=%d largest group=%d", i == 1, len(samples), majority)
+	}
+}
+
 func profileWindow(t *testing.T, w *Window, f *agent.Frame) {
 	defer physicalPixels()()
 	measure := func(name string, fn func()) {

@@ -38,7 +38,9 @@ const probe = nativeProbe || (typeof observePixels === "boolean" && observePixel
 let announced = false;
 async function waitForStrip(target) {
   const response = await fetch("/test-strip?target=" + target + "&stamp=" + Date.now());
-  if (!response.ok || await response.text() !== "ok") throw Error("No matching pixels for " + target);
+  const stamp = Number(await response.text());
+  if (!response.ok || !Number.isSafeInteger(stamp) || stamp <= 0) throw Error("No matching pixels for " + target);
+  return stamp;
 }
 async function tap(name, button, original) {
   const sample = probe && (name === "one" || name === "three");
@@ -58,9 +60,8 @@ async function tap(name, button, original) {
   }
   // Keep the unchecked and checked states visible to the independent
   // observer. These pauses are outside the start/end of each interaction.
-  const from = sample && nativeProbe ? Date.now() : 0;
-  if (sample && nativeProbe) await waitForStrip("before");
-  else if (sample) await nextPaint();
+  const from = sample && nativeProbe ? await waitForStrip("before") : 0;
+  if (sample && !nativeProbe) await nextPaint();
   const epoch = sample ? Date.now() : 0;
   const heading = $("heading").textContent;
   const start = performance.now();
@@ -84,9 +85,8 @@ async function tap(name, button, original) {
   }
   await $("screen").decode();
   const paint = await nextPaint();
-  if (sample && nativeProbe) await waitForStrip(name);
-  else if (sample) await new Promise(resolve => setTimeout(resolve, 80));
-  const through = sample && nativeProbe ? Date.now() : 0;
+  const through = sample && nativeProbe ? await waitForStrip(name) : 0;
+  if (sample && !nativeProbe) await new Promise(resolve => setTimeout(resolve, 80));
   return {case:name, from, epoch, through, feedback:(await response) - start, result:result - start, paint:paint - start};
 }
 function chooseMode(name) {
@@ -158,6 +158,17 @@ async function run() {
       kind:"ollama", model:"glide-cancellation-test", useModel:true, base:pendingURL, key:""
     });
     chooseMode("Ask");
+    // Both ways to close the dialog must decline. PendingModel verifies
+    // the exact request count independently of what the UI reports.
+    for (const dismiss of $("consent").querySelectorAll(".dismiss")) {
+      const original = await prepare("ask");
+      $("run").click();
+      await until(() => $("consent").open, "sharing confirmation");
+      dismiss.click();
+      await until(() => !$("consent").open && !$("task").disabled, "cancel sharing");
+      if ($("screen").src !== original || !$("activity").hidden || !$("approval").hidden)
+        throw Error("Declining sharing started a task");
+    }
     for (let i = 0; i < Math.min(n, 20); i++) {
       const original = await prepare("ask");
       samples.push(await pendingStep("consent", "run", () =>

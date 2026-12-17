@@ -290,9 +290,21 @@ function confirmRequest(recipient, control, label) {
   $("controlNotice").hidden = !control;
   $("allow").textContent = label;
   box.returnValue = "";
-  $("allow").onclick = () => box.close("allow");
   return new Promise(resolve => {
-    box.addEventListener("close", () => resolve(box.returnValue === "allow"), {once:true});
+    const closed = () => {
+      if (box.open) return;
+      box.removeEventListener("close", closed);
+      $("allow").onclick = null;
+      resolve(box.returnValue === "allow");
+    };
+    // close() changes the state synchronously. The close event may
+    // otherwise wait an entire frame before starting the approved work.
+    $("allow").onclick = () => {
+      if (!box.open) return;
+      box.close("allow");
+      closed();
+    };
+    box.addEventListener("close", closed);
     box.showModal();
   });
 }

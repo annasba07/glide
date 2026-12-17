@@ -36,8 +36,16 @@ func (r *run) observe(a Action, last bool) error {
 	// A responsive app can finish within one refresh. Plain, unverified
 	// steps need a second identical changed frame before planning again.
 	// Slow apps retain a bounded settling window, with cancellation.
-	for i, ms := range [...]int{8, 16, 32, 64, 110, 195} {
-		if !immediate {
+	intervals := [...]int{0, 8, 16, 32, 64, 110, 195}
+	polls := intervals[1:]
+	if r.fields != nil {
+		// Native field setters can return with the new value already
+		// readable. Try once immediately, then retain the full settling
+		// window for asynchronous controls. Never repeat the assignment.
+		polls = intervals[:]
+	}
+	for i, ms := range polls {
+		if !immediate && ms != 0 {
 			if err := pause(r.ctx, time.Duration(ms)*time.Millisecond); err != nil {
 				return err
 			}

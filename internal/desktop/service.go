@@ -341,7 +341,8 @@ func (s *Service) Run(parent context.Context, d Start) (Report, error) {
 	}
 	hooks := agent.Hooks{
 		Notify: func(e agent.Event) {
-			if e.Stage == "approval" || s.notify == nil {
+			// Run already displays the initial capture status synchronously.
+			if e.Stage == "capture" || e.Stage == "approval" || s.notify == nil {
 				return
 			}
 			if !coalesce {
