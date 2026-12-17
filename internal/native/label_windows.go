@@ -121,6 +121,10 @@ func cachedString(el *wincom.Object, slot int) (string, error) {
 	if err := el.Call(slot, "CachedString", uintptr(unsafe.Pointer(&bstr))); err != nil {
 		return "", err
 	}
+	return consumeBSTR(bstr)
+}
+
+func consumeBSTR(bstr *uint16) (string, error) {
 	if bstr == nil {
 		return "", nil
 	}
@@ -179,6 +183,14 @@ func (w *Window) findLabel(ctx context.Context, area image.Rectangle, label stri
 func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string, out *[]agent.Switch, fields *fieldQuery) (image.Rectangle, error) {
 	var found image.Rectangle
 	err := w.withUIA(ctx, func(api *wincom.Object) error {
+		if fields != nil {
+			if b, err := w.bounds(); err != nil || b != area {
+				return agent.ErrStale
+			}
+			if edits := w.classicEdits(); len(edits) > 0 {
+				return w.classicFields(ctx, area, fields, edits)
+			}
+		}
 		var err error
 		found, err = w.inspectUIA(ctx, api, area, label, out, fields)
 		return err

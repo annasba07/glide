@@ -175,11 +175,11 @@ func (w *Window) Capture(ctx context.Context, edge int) (*agent.Frame, error) {
 	}
 	ch := make(chan result, 1)
 	go func() {
-		f, err := w.render(ctx, edge)
+		f, err := w.render(ctx, edge, false)
 		// A newly shown window can return a blank first DWM frame.
 		// Retry once using the same capture path, never another source.
 		if errors.Is(err, errBlank) && delay(ctx, 16) == nil {
-			f, err = w.render(ctx, edge)
+			f, err = w.render(ctx, edge, true)
 		}
 		<-printing
 		ch <- result{f, err}
@@ -192,7 +192,7 @@ func (w *Window) Capture(ctx context.Context, edge int) (*agent.Frame, error) {
 	}
 }
 
-func (w *Window) render(ctx context.Context, edge int) (*agent.Frame, error) {
+func (w *Window) render(ctx context.Context, edge int, retry bool) (*agent.Frame, error) {
 	defer physicalPixels()()
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
@@ -213,9 +213,14 @@ func (w *Window) render(ctx context.Context, edge int) (*agent.Frame, error) {
 		return nil, err
 	}
 	defer src.close()
-	// PW_RENDERFULLCONTENT asks only this HWND to render. Do not BitBlt the
-	// desktop as a fallback: an overlapping window might contain secrets.
-	ok, _, _ := printWindow.Call(w.handle, src.dc, 2)
+	// Both paths render only this HWND. Standard Win32 forms can draw
+	// directly into the supplied DC. Use full-content capture for other
+	// renderers and on a blank retry. Never copy the desktop.
+	flags := uintptr(2)
+	if !retry && len(w.classicEdits()) != 0 {
+		flags = 0
+	}
+	ok, _, _ := printWindow.Call(w.handle, src.dc, flags)
 	if ok == 0 {
 		return nil, errors.New("this window does not support capture")
 	}

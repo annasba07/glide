@@ -125,10 +125,12 @@ func TestWindowsCapture(t *testing.T) {
 			user32.NewProc("UpdateWindow").Call(h)
 			windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmFlush").Call()
 		}
-		ready <- h
 		if h == 0 {
+			ready <- 0
 			return
 		}
+		// Signal readiness only after the thread has pumped its own queue.
+		post.Call(h, done+1, 0, 0)
 		defer destroy.Call(h)
 		for {
 			var msg struct {
@@ -142,6 +144,10 @@ func TestWindowsCapture(t *testing.T) {
 			ok, _, _ := getMessage.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
 			if int32(ok) <= 0 || msg.kind == done {
 				return
+			}
+			if msg.kind == done+1 {
+				ready <- h
+				continue
 			}
 			dispatch.Call(uintptr(unsafe.Pointer(&msg)))
 		}

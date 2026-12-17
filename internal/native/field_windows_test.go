@@ -16,6 +16,7 @@ import (
 	"unsafe"
 
 	"glide/internal/agent"
+	"glide/internal/wincom"
 	"golang.org/x/sys/windows"
 )
 
@@ -153,6 +154,17 @@ func TestWindowsForm(t *testing.T) {
 	initial, err := w.Fields(ctx, f, []string{"City", "Trip"})
 	if err != nil || len(initial) != 2 || initial[0].Digest != sha256.Sum256([]byte("initial")) {
 		t.Fatal("read editable fields", err)
+	}
+	// Exercise the general provider independently of the classic path.
+	q, err := newFieldQuery([]string{"City", "Trip"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.withUIA(ctx, func(api *wincom.Object) error {
+		_, err := w.inspectUIA(ctx, api, f.Screen, "", nil, q)
+		return err
+	}); err != nil || q.fields[0].Digest != initial[0].Digest || q.fields[0].Bounds != initial[0].Bounds {
+		t.Fatal("UIA and native field readback disagree", err)
 	}
 	if windows.GetForegroundWindow() != windows.HWND(handle) {
 		t.Log("fixture is not foreground on this runner, exercising read-only lookup and proposal timing")
