@@ -33,7 +33,25 @@ async function prepare(name) {
   if ($("run").disabled || $("run").hidden) throw Error("run unavailable");
   return original;
 }
+const probe = typeof observePixels === "boolean" && observePixels;
+let announced = false;
 async function tap(name, button, original) {
+  const sample = probe && (name === "one" || name === "three");
+  if (sample && !announced) {
+    // Geometry of the generated practice image only. No input is sent.
+    const r = $("screen").getBoundingClientRect();
+    const scale = window.devicePixelRatio;
+    const coords = [window.mozInnerScreenX + r.left + r.width * 77 / 1200,
+      window.mozInnerScreenY + r.top + r.height * 363 / 720, r.height * 94 / 720];
+    const response = await fetch("/probe", {method:"POST", headers:{"X-Practice":"1"},
+      body:JSON.stringify(coords.map(v => Math.round(v * scale)))});
+    if (!response.ok) throw Error("Pixel observer unavailable");
+    announced = true;
+  }
+  // Keep the unchecked and checked states visible to the independent
+  // observer. These pauses are outside the start/end of each interaction.
+  if (sample) await nextPaint();
+  const epoch = sample ? Date.now() : 0;
   const heading = $("heading").textContent;
   const start = performance.now();
   $(button).click();
@@ -56,7 +74,8 @@ async function tap(name, button, original) {
   }
   await $("screen").decode();
   const paint = await nextPaint();
-  return {case:name, feedback:(await response) - start, result:result - start, paint:paint - start};
+  if (sample) await new Promise(resolve => setTimeout(resolve, 80));
+  return {case:name, epoch, feedback:(await response) - start, result:result - start, paint:paint - start};
 }
 function chooseMode(name) {
   $("mode").click();
@@ -77,7 +96,7 @@ async function pendingStep(name, button, condition) {
 }
 async function run() {
   const samples = [], idle = [];
-  let error = "";
+  let error = "", profiles = [];
   try {
     await until(() => !$("frame").hidden && !$("refresh").disabled, "startup");
     // Wails creates a hidden WebView2 and shows it at navigation completion.
@@ -161,8 +180,9 @@ async function run() {
       const start = performance.now();
       idle.push((await nextPaint()) - start);
     }
+    if (typeof profileRender === "function") profiles = await profileRender();
   } catch (e) { error = String(e); }
-  if (typeof nativeReport === "function") return nativeReport({samples, idle, error});
+  if (typeof nativeReport === "function") return nativeReport({samples, idle, profiles, error});
   await fetch("/latency", {
     method:"POST", headers:{"X-Practice":"1"}, body:JSON.stringify({samples, idle, error})
   });

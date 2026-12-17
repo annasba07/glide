@@ -38,6 +38,7 @@ func TestFeedbackLatency(t *testing.T) {
 		t.Fatal(err)
 	}
 	html = bytes.Replace(html, []byte("</head>"), []byte(`<script type="module" src="/latency.js"></script></head>`), 1)
+	probe := os.Getenv("GLIDE_TEST_PIXELS") == "1"
 	pending := uitest.NewPendingModel()
 	defer pending.Close()
 	mux := http.NewServeMux()
@@ -45,6 +46,18 @@ func TestFeedbackLatency(t *testing.T) {
 		w.Header().Set("Content-Type", "text/html")
 		_, _ = w.Write(html)
 	})
+	if probe {
+		// The observer runs outside Firefox on the private Xvfb display.
+		// Supply only the three integer coordinates of the test pattern.
+		mux.HandleFunc("POST /probe", func(w http.ResponseWriter, r *http.Request) {
+			var pt [3]int
+			if r.Header.Get("X-Practice") != "1" || json.NewDecoder(io.LimitReader(r.Body, 100)).Decode(&pt) != nil {
+				http.Error(w, "invalid probe", 400)
+				return
+			}
+			fmt.Printf("GLIDE_PROBE %d %d %d\n", pt[0], pt[1], pt[2])
+		})
+	}
 	mux.HandleFunc("GET /latency.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript")
 		script, err := os.ReadFile("testdata/latency.js")
@@ -52,7 +65,7 @@ func TestFeedbackLatency(t *testing.T) {
 			http.Error(w, "missing benchmark", 500)
 			return
 		}
-		fmt.Fprintf(w, "const pendingURL = %q;\n%s", pending.URL, script)
+		fmt.Fprintf(w, "const pendingURL = %q, observePixels = %t;\n%s", pending.URL, probe, script)
 	})
 	received := make(chan uitest.Report, 1)
 	mux.HandleFunc("POST /latency", func(w http.ResponseWriter, r *http.Request) {
@@ -98,7 +111,7 @@ func TestFeedbackLatency(t *testing.T) {
 		}
 	}
 	data.Check(t, "Firefox", n, false)
-	if testing.Verbose() && strings.EqualFold(os.Getenv("GLIDE_RAW_TIMINGS"), "1") {
+	if testing.Verbose() && (probe || strings.EqualFold(os.Getenv("GLIDE_RAW_TIMINGS"), "1")) {
 		_ = json.NewEncoder(os.Stdout).Encode(data.Samples)
 	}
 }

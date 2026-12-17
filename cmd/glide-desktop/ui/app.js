@@ -1,6 +1,6 @@
 import {$, call, choice, errorText, icon, node, on, setupWindow} from "./bridge.js";
 import {initSettings, openSettings, prefs} from "./settings.js";
-import {record, speak} from "./voice.js";
+import {record, speak, stopSpeech} from "./voice.js";
 
 const modes = {
   play: ["Practice", "Run automatically inside the sample list.", "layers"],
@@ -543,7 +543,7 @@ async function run(event) {
   const timing = {start:inputTime(event), feedback:afterPaint()};
   const prior = $("heading").textContent;
   $("heading").textContent = "Checking request…";
-  globalThis.speechSynthesis?.cancel();
+  stopSpeech();
   const d = {
     id: crypto.getRandomValues(new Uint32Array(4)).join("-"),
     window: target.id, mode, task: $("task").value.trim(),
@@ -668,7 +668,7 @@ async function startVoice(hotkey = false) {
     hotkey = false;
     if (prefs.speech !== "openai") acceptedLocalMic = where;
   }
-  globalThis.speechSynthesis?.cancel();
+  stopSpeech();
   clearActivity(false);
   const v = {abort:new AbortController(), heldSince:hotkey ? performance.now() : null};
   voice = v;
@@ -689,13 +689,13 @@ async function startVoice(hotkey = false) {
 mic.onclick = () => startVoice();
 $("discard").onclick = discardVoice;
 function stop(event) {
-  globalThis.speechSynthesis?.cancel();
   if (voice) {
     discardVoice();
     $("heading").textContent = "New task";
   }
   if (current && !current.stopping) {
     current.stopping = true;
+    call("StopRun", current.id).catch(e => report(errorText(e)));
     current.timing.decision = {name:"Stop", start:inputTime(event)};
     clearInterval(countdown);
     $("heading").textContent = "Stopping…";
@@ -703,8 +703,8 @@ function stop(event) {
     step("Cancelling the task…", true);
     $("approval").hidden = true;
     pending = null;
-    call("StopRun", current.id).catch(e => report(errorText(e)));
   }
+  stopSpeech();
 }
 $("stop").onclick = stop;
 window.addEventListener("keydown", e => {
@@ -712,7 +712,7 @@ window.addEventListener("keydown", e => {
     if (current || voice) {
       dialogs()?.close();
       stop(e);
-    } else globalThis.speechSynthesis?.cancel();
+    } else stopSpeech();
   }
   if (e.code === "KeyM" && e.shiftKey && (e.ctrlKey || e.metaKey) && !dialogs() && !e.repeat && !mic.disabled) {
     e.preventDefault();

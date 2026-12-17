@@ -11,18 +11,23 @@ import (
 type Sample struct {
 	Case                    string
 	Feedback, Result, Paint float64
+	Epoch                   int64
 }
 
 type Report struct {
-	Samples []Sample
-	Idle    []float64
-	Error   string
+	Samples  []Sample
+	Profiles []Sample
+	Idle     []float64
+	Error    string
 }
 
 // Check uses the nearest-rank percentile. Every sample, including each
 // window's first interaction, contributes to both the tail and miss count.
 func (r Report) Check(t *testing.T, label string, n int, form bool) {
 	t.Helper()
+	if len(r.Profiles) != 0 {
+		reportDrawCosts(t, r.Profiles)
+	}
 	names := []string{"one", "three", "review", "approve", "decline", "stop", "consent", "planning", "cancel"}
 	want := 8*n + 3*min(n, 20)
 	if form {
@@ -73,5 +78,27 @@ func (r Report) Check(t *testing.T, label string, n int, form bool) {
 				t.Errorf("%s %s %s exceeded the 100 ms p95 budget", label, name, m.name)
 			}
 		}
+	}
+}
+
+func reportDrawCosts(t *testing.T, profiles []Sample) {
+	t.Helper()
+	byStyle := map[string][]Sample{}
+	for _, p := range profiles {
+		byStyle[p.Case] = append(byStyle[p.Case], p)
+	}
+	for label, rows := range byStyle {
+		var rpc, paint, feedback []float64
+		for _, p := range rows {
+			rpc = append(rpc, p.Result)
+			paint = append(paint, p.Paint)
+			feedback = append(feedback, p.Feedback)
+		}
+		slices.Sort(paint)
+		slices.Sort(rpc)
+		slices.Sort(feedback)
+		n := len(rows)
+		i := (n - 1) / 2
+		t.Logf("Redraw diagnostic %s n=%d median feedback=%.1f result=%.1f paint=%.1f worst=%.1f ms", label, n, feedback[i], rpc[i], paint[i], paint[n-1])
 	}
 }

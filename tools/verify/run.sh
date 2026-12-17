@@ -20,14 +20,14 @@ go test -c -trimpath -buildvcs=false -tags purego,production -o "$stage/latency"
 # a parent directory, Docker's socket, a user profile or host credentials.
 tar cf - cmd/glide-desktop/ui/{app.js,bridge.js,icons.svg,index.html,recorder.js,settings.js,sky.svg,style.css,voice.js,wing.svg} \
   internal/desktop/testdata/runtime.js \
-  internal/desktop/testdata/latency.js tools/verify/calc.py tools/libreoffice/Glide.py \
+  internal/desktop/testdata/latency.js tools/verify/calc.py tools/verify/pixels.py tools/libreoffice/Glide.py \
   -C "$stage" glide latency | docker run --rm -i --init --network=none --user=1000:1000 \
   --cap-drop=ALL --security-opt=no-new-privileges --read-only \
   --pids-limit=384 --cpus=4 --memory=4g --shm-size=256m \
   --tmpfs /run/user/1000:rw,nosuid,nodev,uid=1000,gid=1000,mode=0700,size=48m \
   --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=1024m \
   --tmpfs /home/bench:rw,nosuid,nodev,exec,uid=1000,gid=1000,size=1024m \
-  -e GLIDE_TRIALS="${GLIDE_TRIALS:-50}" -e GLIDE_TEST_FIREFOX=1 -e GLIDE_CALC_SANDBOX=1 \
+  -e GLIDE_TRIALS="${GLIDE_TRIALS:-50}" -e GLIDE_TEST_FIREFOX=1 -e GLIDE_TEST_PIXELS=1 -e GLIDE_CALC_SANDBOX=1 \
   -e DISPLAY=:77 -e XDG_RUNTIME_DIR=/run/user/1000 "$image" dbus-run-session -- bash -ec '
     cd /home/bench
     test "$(id -u)" = 1000
@@ -42,5 +42,5 @@ tar cf - cmd/glide-desktop/ui/{app.js,bridge.js,icons.svg,index.html,recorder.js
     for n in {1..100}; do xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id" && break; sleep .05; done
     python3 -u tools/verify/calc.py
     cd internal/desktop
-    ../../latency -test.v -test.run "^TestFeedbackLatency$" -test.timeout 5m
+    python3 -u ../../tools/verify/pixels.py
   '

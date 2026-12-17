@@ -154,12 +154,28 @@ export async function record(signal, tick, finish) {
   }
 }
 
+let activeSpeech;
+// Do not initialize the system speech service on every Run or Stop.
+// Only Glide's own pending utterance needs cancellation.
+export function stopSpeech() {
+  if (!activeSpeech) return;
+  const {synthesizer} = activeSpeech;
+  activeSpeech = null;
+  try { synthesizer.cancel(); } catch { /* never delay an input stop */ }
+}
+
 export function speak(text) {
   const synthesizer = globalThis.speechSynthesis;
   const voice = synthesizer?.getVoices().find(v => v.localService && v.lang.startsWith("en"));
   if (!voice) throw Error("No on-device English voice is available.");
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.voice = voice;
-  synthesizer.cancel();
-  synthesizer.speak(utterance);
+  stopSpeech();
+  const current = {synthesizer, utterance};
+  utterance.onend = utterance.onerror = () => {
+    if (activeSpeech === current) activeSpeech = null;
+  };
+  activeSpeech = current;
+  try { synthesizer.speak(utterance); }
+  catch (e) { activeSpeech = null; throw e; }
 }

@@ -9,6 +9,7 @@ on:
         options:
           - Linux, Windows x64 and Apple Silicon
           - Windows ARM64 and Intel Mac
+          - Profile Intel Mac
 
 permissions:
   contents: read
@@ -19,7 +20,8 @@ jobs:
       fail-fast: false
       matrix:
         os: >-
-          ${{ fromJSON(inputs.targets == 'Windows ARM64 and Intel Mac'
+          ${{ fromJSON(inputs.targets == 'Profile Intel Mac' && '["macos-26-intel"]'
+            || inputs.targets == 'Windows ARM64 and Intel Mac'
             && '["windows-11-arm","macos-26-intel"]'
             || '["ubuntu-latest","windows-latest","macos-26"]') }}
     runs-on: ${{ matrix.os }}
@@ -47,9 +49,10 @@ jobs:
       # fixtures, or a cold OCR model startup in the native test package.
       - if: "!cancelled() && runner.os != 'Linux'"
         name: Measure offline WebView interactions
-        run: go test -v -count=1 -timeout=2m -tags purego,production -run '^TestPracticeWebView$' ./cmd/glide-desktop
+        run: go test -v -count=1 -timeout=5m -tags purego,production -run '^TestPracticeWebView$' ./cmd/glide-desktop
         env:
           GLIDE_TEST_WEBVIEW: '1'
+          GLIDE_PROFILE_RENDER: ${{ inputs.targets == 'Profile Intel Mac' && '1' || '' }}
       - run: node --test tools/voice.test.mjs
       - run: go run ./cmd/glide demo --task "Pack everything"
       - if: runner.os == 'Linux'

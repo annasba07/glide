@@ -8,7 +8,7 @@ async function moduleFrom(file) {
   const source = await readFile(new URL("../cmd/glide-desktop/ui/" + file, import.meta.url));
   return import("data:text/javascript;base64," + source.toString("base64"));
 }
-const {WaveEncoder, record, speak} = await moduleFrom("voice.js");
+const {WaveEncoder, record, speak, stopSpeech} = await moduleFrom("voice.js");
 function wave(chunks, rate) {
   const encoder = new WaveEncoder(rate);
   for (const chunk of chunks) encoder.append(chunk);
@@ -142,4 +142,33 @@ test("fallback recorder consumes ephemeral buffers and releases the stream exact
 test("never use a remote voice automatically", () => {
   globalThis.speechSynthesis = {getVoices:() => [{localService:false, lang:"en-US"}]};
   assert.throws(() => speak("Test"), /on-device/);
+});
+
+test("idle Stop avoids the speech service and late speech events cannot affect a new reply", () => {
+  const spoken = [];
+  let stops = 0;
+  globalThis.SpeechSynthesisUtterance = class {};
+  globalThis.speechSynthesis = {
+    getVoices:() => [{localService:true, lang:"en-US"}],
+    speak:u => spoken.push(u),
+    cancel:() => stops++
+  };
+  try {
+    stopSpeech();
+    speak("First reply");
+    assert.equal(stops, 0);
+    speak("Second reply");
+    assert.equal(stops, 1);
+    spoken[0].onend();
+    stopSpeech();
+    stopSpeech();
+    assert.equal(stops, 2);
+    speak("Third reply");
+    spoken[2].onerror();
+    stopSpeech();
+    assert.equal(stops, 2);
+  } finally {
+    delete globalThis.SpeechSynthesisUtterance;
+    delete globalThis.speechSynthesis;
+  }
 });

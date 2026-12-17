@@ -44,6 +44,13 @@ func runTestWindow() error {
 	if err != nil {
 		return err
 	}
+	if os.Getenv("GLIDE_PROFILE_RENDER") == "1" {
+		profile, err := os.ReadFile("../../internal/desktop/testdata/render.js")
+		if err != nil {
+			return err
+		}
+		test = append(append(profile, '\n'), test...)
+	}
 	source, err := assets.ReadFile("ui/app.js")
 	if err != nil {
 		return err
@@ -122,7 +129,7 @@ func TestPracticeWebView(t *testing.T) {
 	if os.Getenv("GLIDE_TEST_WEBVIEW") != "1" {
 		t.Skip("requires a disposable graphical desktop")
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 240*time.Second)
 	defer cancel()
 	proc := exec.CommandContext(ctx, os.Args[0], "-test.run=^$")
 	proc.Env = append(os.Environ(), "GLIDE_WEBVIEW_CHILD=1", "WEBVIEW2_USER_DATA_FOLDER="+t.TempDir())
