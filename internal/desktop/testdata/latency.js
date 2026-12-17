@@ -140,16 +140,33 @@ async function run() {
         samples.push(await tap(decision, decision, original));
       }
     }
-    const stats = $("stats");
-    stats.open = true;
-    await until(() => stats.querySelectorAll("dd").length > 0 &&
-      !stats.textContent.includes("Measuring"), "Run details");
-    for (const label of ["First UI response", "Run to first review", "Stop to result", "Run to result"]) {
-      const row = [...stats.querySelectorAll("dt")].find(e => e.textContent.startsWith(label));
-      if (!row || !/^[<]?[0-9]+(\.[0-9]+)? (ms|s)$/.test(row.nextElementSibling.textContent))
-        throw Error("Missing latency in Run details for " + label);
+    const checkTimingLabels = async (...labels) => {
+      const stats = $("stats");
+      stats.open = true;
+      await until(() => stats.querySelectorAll("dd").length > 0 &&
+        !stats.textContent.includes("Measuring"), "Run details");
+      for (const label of ["First UI response", ...labels, "Run to result"]) {
+        const row = [...stats.querySelectorAll("dt")].find(e => e.textContent.startsWith(label));
+        if (!row || !/^[<]?[0-9]+(\.[0-9]+)? (ms|s)$/.test(row.nextElementSibling.textContent))
+          throw Error("Missing latency in Run details for " + label);
+      }
+      stats.open = false;
+    };
+    await checkTimingLabels("Run to first review", "Stop to result");
+    // Inspect the separate measurements between a plan, its three
+    // individual approvals and the result. Keep human waits out of them.
+    await prepare("three");
+    $("run").click();
+    for (let i = 0; i < 4; i++) {
+      await until(() => !$("approval").hidden && !$("approve").disabled, "practice plan");
+      if ($("approve").textContent !== (i ? "Allow once" : "Accept plan"))
+        throw Error("Wrong practice review");
+      await nextPaint();
+      $("approve").click();
     }
-    stats.open = false;
+    await until(() => !$("task").disabled && $("heading").textContent === "Verified", "three approvals");
+    await checkTimingLabels("Run to first review", "Approval 1 to next review",
+      "Approval 2 to next review", "Approval 3 to next review", "Last approval to result");
     // Use the production transport with a loopback-only blocked endpoint.
     // The visual task is synthetic and no provider settings are saved.
     const settings = await import("./settings.js");
@@ -180,6 +197,7 @@ async function run() {
       if ($("screen").src !== original || $("steps").children.length !== 0 || !$("approval").hidden)
         throw Error("Unexpected input while cancelling a read-only question");
     }
+    await checkTimingLabels("Run to consent", "Start task to result", "Stop to result");
     Object.assign(settings.prefs, saved);
     if (typeof formID === "string" && formID) {
       await openForm();
@@ -256,6 +274,8 @@ async function run() {
         await accept("pair-next", ...region, n+2*i, hotel);
         await accept("pair-finish", ...hotel, n+2*i+1);
       }
+      await checkTimingLabels("Run to consent", "Start task to review", "Approval 1 to next review",
+        "Last approval to result");
     }
     // Measure idle two-frame cadence separately after all trials. Never
     // subtract it from a timing or discard a slow user interaction.

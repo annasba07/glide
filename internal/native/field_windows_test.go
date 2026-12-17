@@ -289,93 +289,56 @@ func readTestEdit(parent, id uintptr) string {
 	return windows.UTF16ToString(b[:])
 }
 
-// Compare direct DIB access to an explicit readback from a compatible
-// bitmap. The window, test controls and their values stay unchanged.
+// Compare individual GDI draws with the actual observation boundary on an
+// unchanged synthetic form. No screenshot, control text or hash is logged.
 func comparePrints(t *testing.T, w *Window, f *agent.Frame) {
 	defer physicalPixels()()
 	dx, dy := f.Screen.Dx(), f.Screen.Dy()
-	const captures = 320
-	src, _, _ := user32.NewProc("GetDC").Call(w.handle)
-	if src == 0 {
-		t.Fatal("test client DC unavailable")
-	}
-	defer user32.NewProc("ReleaseDC").Call(w.handle, src)
-	create := gdi.NewProc("CreateCompatibleBitmap")
-	read := gdi.NewProc("GetDIBits")
-	info := bitmapInfo{Size: 40, Width: int32(dx), Height: -int32(dy), Planes: 1, Bits: 32}
-	dib := make([]uint32, dx*dy)
-	dst := make([]uint32, dx*dy)
-	key := func() [32]byte { return sha256.Sum256(unsafe.Slice((*byte)(unsafe.Pointer(&dst[0])), len(dst)*4)) }
-	names := []string{"DIB", "deselect", "readback"}
-	groups := make([]map[[32]byte]int, len(names))
-	times := make([][]time.Duration, len(names))
-	for i := range names {
-		groups[i] = map[[32]byte]int{}
-	}
-	var delayed, checked int
-	for i := range len(names) * captures {
-		mode := i % len(names)
+	const captures = 200
+	raw, ready := map[[32]byte]int{}, map[[32]byte]int{}
+	var times []time.Duration
+	var stopped int
+	for range captures {
+		s, err := newSurface(dx, dy)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bits := unsafe.Slice((*byte)(s.bits), 4*dx*dy)
+		first := true
 		start := time.Now()
-		var s *surface
-		var err error
-		var pixels []uint32
-		if mode == 2 {
-			s = &surface{}
-			s.dc, _, _ = createDC.Call(src)
-			s.bitmap, _, _ = create.Call(src, uintptr(dx), uintptr(dy))
-			s.old, _, _ = selectObject.Call(s.dc, s.bitmap)
-			if s.dc == 0 || s.bitmap == 0 || s.old == 0 || s.old == ^uintptr(0) {
-				s.close()
-				t.Fatal("invalid compatible bitmap")
+		var firstKey [32]byte
+		result := consistentPrint(t.Context(), bits, func() error {
+			if ok, _, _ := printWindow.Call(w.handle, s.dc, 0); ok == 0 {
+				return errMissing
 			}
-		} else {
-			s, err = newSurface(dx, dy)
-			if err != nil {
-				t.Fatal(err)
+			gdiFlush.Call()
+			if first {
+				first = false
+				firstKey = sha256.Sum256(bits)
 			}
-			pixels = unsafe.Slice((*uint32)(s.bits), len(dst))
-		}
-		ok, _, _ := printWindow.Call(w.handle, s.dc, 0)
-		gdiFlush.Call()
-		if mode != 0 {
-			selectObject.Call(s.dc, s.old)
-			s.old = 0
-		}
-		if mode == 2 {
-			n, _, _ := read.Call(s.dc, s.bitmap, 0, uintptr(dy), uintptr(unsafe.Pointer(&dib[0])), uintptr(unsafe.Pointer(&info)), 0)
-			if int(n) != dy {
-				s.close()
-				t.Fatal("incomplete readback", n)
-			}
-			pixels = dib
-		}
-		if ok == 0 || !resizeBGR(pixels, dx, dy, dst, dx, dy) {
-			s.close()
-			t.Fatal("fixture did not draw")
-		}
-		times[mode] = append(times[mode], time.Since(start))
-		sum := key()
-		if mode == 0 && len(groups[mode]) > 0 && groups[mode][sum] < i/9 && checked < 20 {
-			// Diagnostic only. If bits change after return, they were
-			// still being written when the caller tried to use them.
-			checked++
-			time.Sleep(10 * time.Millisecond)
-			if resizeBGR(pixels, dx, dy, dst, dx, dy) && key() != sum {
-				delayed++
-			}
+			return nil
+		})
+		times = append(times, time.Since(start))
+		raw[firstKey]++
+		if result == nil {
+			ready[sha256.Sum256(bits)]++
 		}
 		s.close()
-		groups[mode][sum]++
-	}
-	t.Logf("Late writes %d of %d outliers", delayed, checked)
-	for i, samples := range groups {
-		majority := 0
-		for _, n := range samples {
-			majority = max(majority, n)
+		if result == agent.ErrStale {
+			stopped++
+		} else if result != nil {
+			t.Fatal(result)
 		}
-		slices.Sort(times[i])
-		t.Logf("Capture %s n=%d distinct=%d largest=%d median=%v p95=%v", names[i], captures, len(samples), majority, times[i][captures/2-1], times[i][(95*captures-1)/100])
 	}
+	slices.Sort(times)
+	largest := func(groups map[[32]byte]int) int {
+		count := 0
+		for _, n := range groups {
+			count = max(count, n)
+		}
+		return count
+	}
+	t.Logf("Stable form n=%d first-outliers=%d settled-outliers=%d stopped=%d p95=%s", captures, captures-largest(raw), captures-stopped-largest(ready), stopped, times[(captures*95-1)/100])
 }
 
 // Separate the costs of native primitives on the same test-owned HWND.

@@ -218,21 +218,31 @@ func (w *Window) render(ctx context.Context, edge int, retry bool) (*agent.Frame
 	// directly into the supplied DC. Use full-content capture for other
 	// renderers and on a blank retry. Never copy the desktop.
 	flags := uintptr(2)
-	if !retry && len(w.classicEdits()) != 0 {
+	draw := func() error {
+		if ok, _, _ := printWindow.Call(w.handle, src.dc, flags); ok == 0 {
+			return errors.New("this window does not support capture")
+		}
+		gdiFlush.Call()
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		after, err := w.bounds()
+		if err != nil || after != area {
+			return agent.ErrStale
+		}
+		return nil
+	}
+	// Bound the comparison scratch space to 16 MiB. Larger windows
+	// continue through the full-content compositor path.
+	if !retry && area.Dx()*area.Dy() <= 4<<20 && len(w.classicEdits()) != 0 {
 		flags = 0
+		err = consistentPrint(ctx, unsafe.Slice((*byte)(src.bits), 4*area.Dx()*area.Dy()), draw)
+	} else {
+		err = draw()
 	}
-	ok, _, _ := printWindow.Call(w.handle, src.dc, flags)
-	if ok == 0 {
-		return nil, errors.New("this window does not support capture")
+	if err != nil {
+		return nil, err
 	}
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-	after, err := w.bounds()
-	if err != nil || after != area {
-		return nil, agent.ErrStale
-	}
-	gdiFlush.Call()
 	width, height := agent.Fit(area.Dx(), area.Dy(), edge)
 	var uncached frameStore
 	store := &uncached

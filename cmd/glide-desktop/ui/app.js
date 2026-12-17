@@ -281,7 +281,7 @@ $("mode").onclick = () => {
   $("modes").showModal();
 };
 
-function confirmRequest(recipient, control, label) {
+function confirmRequest(recipient, control, label, timing) {
   const box = $("consent");
   $("consentTitle").textContent = label === "Record" ? "Voice request" : "Review this run";
   $("recipient").textContent = recipient;
@@ -299,13 +299,15 @@ function confirmRequest(recipient, control, label) {
     };
     // close() changes the state synchronously. The close event may
     // otherwise wait an entire frame before starting the approved work.
-    $("allow").onclick = () => {
+    $("allow").onclick = event => {
       if (!box.open) return;
+      if (timing) timing.accepted = inputTime(event);
       box.close("allow");
       closed();
     };
     box.addEventListener("close", closed);
     box.showModal();
+    if (timing) timing.consent = afterPaint();
   });
 }
 
@@ -411,7 +413,15 @@ async function enableApproval(e) {
       if (!active() || lastImage !== e.frameSequence || revision !== imageRevision) return;
       $("approve").disabled = false;
       $("approval").scrollIntoView({block:"nearest"});
-      current.timing.review ??= afterPaint();
+      const t = current.timing;
+      const review = afterPaint();
+      t.review ??= review;
+      if (t.decision) {
+        // Close this measurement before the user starts thinking about
+        // the new decision. A replacement preview is a separate review.
+        t.intervals.push({start:t.decision.start, end:review});
+        t.decision = null;
+      }
     };
     if (displayedRevision === revision) ready();
     else {
@@ -561,7 +571,14 @@ function showStats(s, timing) {
     });
   };
   measure("First UI response", timing.feedback);
-  if (timing.review) measure("Run to first review", timing.review);
+  if (timing.consent) measure("Run to consent", timing.consent);
+  if (timing.accepted != null) {
+    if (timing.review) measure("Start task to review", timing.review, timing.accepted);
+    else measure("Start task to result", timing.result, timing.accepted);
+  } else if (timing.review) measure("Run to first review", timing.review);
+  for (const [i, interval] of timing.intervals.entries()) {
+    measure("Approval " + (i+1) + " to next review", interval.end, interval.start);
+  }
   if (timing.decision) measure(timing.decision.name + " to result", timing.result, timing.decision.start);
   measure("Run to result", timing.result);
 }
@@ -587,7 +604,7 @@ function inputTime(event) {
 }
 async function run(event) {
   if (busy || voice || $("run").disabled) return;
-  const timing = {start:inputTime(event), feedback:afterPaint()};
+  const timing = {start:inputTime(event), feedback:afterPaint(), intervals:[]};
   const prior = $("heading").textContent;
   $("heading").textContent = "Checking request…";
   stopSpeech();
@@ -613,7 +630,7 @@ async function run(event) {
       const access = route.control ? notice + " Hold Escape to stop. Decline anything you don’t recognize." : "";
       const sharing = route.destination ? "Send the request and images of “" + target.title + "” to " +
         route.destination + " using " + prefs.model + "? The window may contain private data." : "";
-      if (!await confirmRequest(sharing, access, "Start task")) return;
+      if (!await confirmRequest(sharing, access, "Start task", timing)) return;
     }
     clearActivity(false, false);
     current = {...d, timing};
