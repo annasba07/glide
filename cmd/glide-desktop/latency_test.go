@@ -23,6 +23,7 @@ import (
 )
 
 var benchmarkWindow func(*testing.T) string
+var watchStrip func(context.Context, func() *application.WebviewWindow) http.Handler
 
 // TestMain keeps the test app on the main OS thread, as required by Cocoa.
 // No test assets or instrumentation are linked into a release binary.
@@ -57,6 +58,13 @@ func runTestWindow() error {
 	}
 	pending := uitest.NewPendingModel()
 	defer pending.Close()
+	var window *application.WebviewWindow
+	var probe http.Handler
+	if watchStrip != nil && os.Getenv("GLIDE_TEST_STRIP") == "1" {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		probe = watchStrip(ctx, func() *application.WebviewWindow { return window })
+	}
 	script := string(source) + `
 import {Events as TestEvents} from "/wails/runtime.js";
 (() => {
@@ -70,9 +78,13 @@ import {Events as TestEvents} from "/wails/runtime.js";
     document.getElementById("loading")?.textContent, document.getElementById("message")?.textContent];
   TestEvents.Emit("glide:progress", status());
   setInterval(() => TestEvents.Emit("glide:progress", status()), 10000);
-` + fmt.Sprintf("const pendingURL = %q, formID = %q;\n", pending.URL, os.Getenv("GLIDE_BENCH_WINDOW")) + string(test) + "\n})();"
+` + fmt.Sprintf("const pendingURL = %q, formID = %q, observeNative = %t;\n", pending.URL, os.Getenv("GLIDE_BENCH_WINDOW"), probe != nil) + string(test) + "\n})();"
 	base := application.BundledAssetFileServer(assets)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if probe != nil && r.URL.Path == "/test-strip" {
+			probe.ServeHTTP(w, r)
+			return
+		}
 		if r.URL.Path == "/" || strings.HasSuffix(r.URL.Path, ".js") {
 			fmt.Println("Loading", r.URL.Path)
 		}
@@ -106,7 +118,7 @@ import {Events as TestEvents} from "/wails/runtime.js";
 		fmt.Printf("GLIDE_TIMINGS %s\n", b)
 		go app.Quit()
 	})
-	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
+	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name: "practice", Title: "Glide practice test", Width: 1032, Height: 672, URL: "/",
 		Frameless: runtime.GOOS == "windows",
 		Mac:       application.MacWindow{TitleBar: application.MacTitleBarHiddenInset, InvisibleTitleBarHeight: 43},
@@ -143,7 +155,16 @@ func TestPracticeWebView(t *testing.T) {
 		t.Fatalf("test webview failed: %v %s", err, output)
 	}
 	var r uitest.Report
+	var strip []uitest.Strip
 	for line := range strings.Lines(string(output)) {
+		if _, data, ok := strings.Cut(line, "GLIDE_STRIP "); ok {
+			if err = json.NewDecoder(bytes.NewBufferString(data)).Decode(&strip); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if strings.Contains(line, "Strip error:") {
+			t.Log(line)
+		}
 		if _, data, ok := strings.Cut(line, "GLIDE_TIMINGS "); ok {
 			if err = json.NewDecoder(bytes.NewBufferString(data)).Decode(&r); err != nil {
 				t.Fatal(err)
@@ -154,4 +175,7 @@ func TestPracticeWebView(t *testing.T) {
 		t.Fatalf("no measurements received: %s", output)
 	}
 	r.Check(t, "WebView", 30, formID != "")
+	if watchStrip != nil && os.Getenv("GLIDE_TEST_STRIP") == "1" {
+		r.CheckDisplay(t, strip, 30)
+	}
 }

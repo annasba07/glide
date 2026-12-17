@@ -436,15 +436,32 @@ func (r *run) review(a Action) (bool, error) {
 		if !r.opts.Replan || refresh || r.completed != nil || r.stats.Replans > 0 || check.Screen != r.frame.Screen {
 			return false, ErrStale
 		}
-		// For a thin change and the same resolved target, spend one extra
-		// human review instead of repeating a model call. Never move the
-		// action. A second stale preview stops here without touching the app.
-		if check.narrowChange(r.frame) {
-			// A narrow difference can also mean focus moved. A pointer
-			// estimate, OCR hit or key cannot identify where an edit goes.
-			if !needs || r.plan != nil || !(r.fields != nil || r.source == "accessibility" && r.label != "" && a.Op == "click") {
+		// A field assignment has a stable target independent of the mouse
+		// and keyboard. On a redraw, require a settled frame, the same
+		// field identities, bounds and values, and a NEW approval. The
+		// original approval is never applied even if the redraw disappears.
+		narrow := check.narrowChange(r.frame)
+		namedField := r.fields != nil && needs
+		if namedField {
+			if check.Pixels.Rect != r.frame.Pixels.Rect {
 				return false, ErrStale
 			}
+			settled, err := r.capture(check)
+			if err != nil {
+				return false, err
+			}
+			if settled != check && !settled.Equal(r.frame) {
+				return false, ErrStale
+			}
+			check = settled
+		} else if narrow {
+			// A narrow difference can also mean focus moved. A pointer
+			// estimate, OCR hit or key cannot identify where an edit goes.
+			if !needs || r.plan != nil || r.source != "accessibility" || r.label == "" || a.Op != "click" {
+				return false, ErrStale
+			}
+		}
+		if namedField || narrow {
 			r.frame = check
 			if !r.local() && r.guard.repeated(check, a) {
 				return false, ErrCycle

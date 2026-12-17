@@ -166,6 +166,68 @@ func TestFieldGuards(t *testing.T) {
 	}
 }
 
+type redrawingForm struct {
+	*form
+	variant string
+}
+
+func (d *redrawingForm) Capture(ctx context.Context, edge int) (*Frame, error) {
+	switch d.captures {
+	case 1:
+		d.version++
+	case 2:
+		switch d.variant {
+		case "restored":
+			d.version--
+		case "unstable":
+			d.version++
+		case "concurrent":
+			d.controls[0].Digest = digest("external edit")
+		case "moved":
+			d.controls[0].Bounds = d.controls[0].Bounds.Add(image.Pt(1, 0))
+		}
+	case 3:
+		if d.variant == "again" {
+			d.version++
+		}
+	}
+	return d.form.Capture(ctx, edge)
+}
+
+func TestNamedFieldRedrawInvalidatesApproval(t *testing.T) {
+	for _, variant := range []string{"stable", "restored", "decline", "again", "unstable", "concurrent", "moved", "disabled"} {
+		t.Run(variant, func(t *testing.T) {
+			d := &redrawingForm{form: newForm(), variant: variant}
+			var previews []*Frame
+			res, err := Run(t.Context(), d, nil, `fill "City" with "Valencia"`, Options{Mode: Review, Replan: variant != "disabled"}, Hooks{
+				Confirm: func(_ context.Context, e Event) bool {
+					if len(d.writes) != 0 || e.Action == nil || e.Action.Field != "City" || e.Action.Text != "Valencia" {
+						t.Fatal("edit before confirmation or target changed")
+					}
+					previews = append(previews, e.Frame)
+					return len(previews) == 1 || variant != "decline"
+				},
+			})
+			confirmations, writes, want := 1, 0, ErrStale
+			switch variant {
+			case "stable", "restored":
+				confirmations, writes, want = 2, 1, nil
+			case "decline":
+				confirmations, want = 2, ErrRejected
+			case "again":
+				confirmations = 2
+			}
+			if !errors.Is(err, want) || len(previews) != confirmations || res.Stats.Refreshes != confirmations-1 ||
+				len(d.writes) != writes || res.Stats.Verified != writes || res.Stats.Applied != writes || res.Stats.Requests != 0 {
+				t.Fatal(res, err, d.writes, len(previews))
+			}
+			if len(previews) == 2 && (previews[0].Equal(previews[1]) != (variant == "restored")) {
+				t.Fatal("wrong refreshed preview")
+			}
+		})
+	}
+}
+
 func TestFieldEffectsStopOnMismatch(t *testing.T) {
 	for _, inject := range []string{"ignore", "other", "swap", "trim", "removed", "interrupted"} {
 		t.Run(inject, func(t *testing.T) {

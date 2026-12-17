@@ -33,7 +33,8 @@ async function prepare(name) {
   if ($("run").disabled || $("run").hidden) throw Error("run unavailable");
   return original;
 }
-const probe = typeof observePixels === "boolean" && observePixels;
+const nativeProbe = typeof observeNative === "boolean" && observeNative;
+const probe = nativeProbe || (typeof observePixels === "boolean" && observePixels);
 let announced = false;
 async function tap(name, button, original) {
   const sample = probe && (name === "one" || name === "three");
@@ -43,8 +44,12 @@ async function tap(name, button, original) {
     const scale = window.devicePixelRatio;
     const coords = [window.mozInnerScreenX + r.left + r.width * 77 / 1200,
       window.mozInnerScreenY + r.top + r.height * 363 / 720, r.height * 94 / 720];
-    const response = await fetch("/probe", {method:"POST", headers:{"X-Practice":"1"},
-      body:JSON.stringify(coords.map(v => Math.round(v * scale)))});
+    const query = new URLSearchParams({x:Math.round(r.left + r.width * 77 / 1200),
+      y:Math.round(r.top + r.height * 363 / 720), step:Math.round(coords[2]), height:innerHeight});
+    const response = nativeProbe ? await fetch("/test-strip?" + query) :
+      await fetch("/probe", {method:"POST", headers:{"X-Practice":"1"},
+        body:JSON.stringify(coords.map(v => Math.round(v * scale)))});
+    if (nativeProbe) await new Promise(resolve => setTimeout(resolve, 250));
     if (!response.ok) throw Error("Pixel observer unavailable");
     announced = true;
   }
@@ -117,6 +122,7 @@ async function run() {
         samples.push(await tap(name, "run", await prepare(name)));
       }
     }
+    if (nativeProbe) await fetch("/test-strip?stop=1");
     chooseMode("Review");
     // Measure each user decision separately. No human think time or
     // extra delays are charged to the app. Use a fresh list every time.
