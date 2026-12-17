@@ -259,7 +259,8 @@ func (s *Service) Check(d Start) (Route, error) {
 // webviews can deliver the RPC before the final image or pointer event.
 type Report struct {
 	agent.Result
-	Sequence int `json:"sequence"`
+	Sequence int      `json:"sequence"`
+	Updates  []Update `json:"updates,omitempty"`
 }
 
 func (s *Service) Run(parent context.Context, d Start) (Report, error) {
@@ -305,9 +306,10 @@ func (s *Service) Run(parent context.Context, d Start) (Report, error) {
 			defer unwatch()
 		}
 	}
-	// Automatic practice has no live approvals. Keep each verification and
-	// activity event, but send a single final image instead of encoding,
-	// transferring and decoding snapshots faster than the UI can paint.
+	// Only the offline practice list has no waits or live approvals.
+	// Keep the first acting notification for cancellation. Deliver applied
+	// steps and the last preview together in the RPC reply. Sending each
+	// transient state separately can congest the webview event queue.
 	coalesce := play && !d.UseModel
 	var prev *agent.Frame
 	seq, frameSeq := 0, 0
@@ -328,11 +330,19 @@ func (s *Service) Run(parent context.Context, d Start) (Report, error) {
 	}
 	hooks := agent.Hooks{
 		Notify: func(e agent.Event) {
-			if e.Stage != "approval" && s.notify != nil {
-				if coalesce {
-					e.Frame = nil
-				}
+			if e.Stage == "approval" || s.notify == nil {
+				return
+			}
+			if !coalesce {
 				s.notify(update(e))
+				return
+			}
+			e.Frame = nil
+			switch {
+			case e.Stage == "acting" && seq == 0:
+				s.notify(update(e))
+			case e.Stage == "applied":
+				result.Updates = append(result.Updates, update(e))
 			}
 		},
 		Confirm: func(ctx context.Context, e agent.Event) bool {
@@ -358,12 +368,12 @@ func (s *Service) Run(parent context.Context, d Start) (Report, error) {
 		if captureErr != nil {
 			return result, captureErr
 		}
-		s.notify(update(agent.Event{Stage: "observed", Frame: f, Stats: state.Stats}))
+		result.Updates = append(result.Updates, update(agent.Event{Stage: "observed", Frame: f, Stats: state.Stats}))
 	}
 	if sim && !d.UseModel && state.State == "unverified" && state.Stats.Applied == 0 {
 		state.State = "answer"
 	}
-	result = Report{Result: state, Sequence: seq}
+	result.Result, result.Sequence = state, seq
 	if err != nil {
 		return result, err
 	}

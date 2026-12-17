@@ -351,7 +351,7 @@ async function enableApproval(e) {
   }
 }
 
-on("update", e => {
+function applyUpdate(e) {
   if (e.id !== current?.id) return;
   if (e.image && e.sequence > lastImage) {
     lastImage = e.sequence;
@@ -406,7 +406,8 @@ on("update", e => {
     case "ask":
     case "done": marker(); step(""); break;
   }
-});
+}
+on("update", applyUpdate);
 
 async function decide(allow) {
   if (!pending || !current || (allow && $("approve").disabled)) return;
@@ -522,6 +523,7 @@ async function run() {
     step("Reading the selected window…", true);
     updateControls();
     const result = await call("Run", d);
+    for (const e of result.updates || []) applyUpdate(e);
     // The RPC and ordered event queue use separate transports. Do not drop
     // the last marker or preview when a short local task finishes first.
     if (serial < result.sequence) {

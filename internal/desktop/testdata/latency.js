@@ -1,4 +1,4 @@
-// Only loaded by TestFeedbackLatency in the offline practice harness.
+// Loaded only by the two offline practice harnesses.
 const $ = id => document.getElementById(id);
 const nextPaint = () => new Promise(resolve =>
   requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now()))));
@@ -20,26 +20,38 @@ function until(condition, what) {
     check();
   });
 }
-async function measure(name) {
+async function prepare(name) {
   $("refresh").click();
   await until(() => !$("frame").hidden && !$("refresh").disabled, "refresh");
   await $("screen").decode();
   const original = $("screen").src;
   const task = $("task");
-  task.value = name === "one" ? 'check "Camera"' : "Pack everything";
+  task.value = name !== "three" ? 'check "Camera"' : "Pack everything";
   task.dispatchEvent(new Event("input"));
   await nextPaint();
   if ($("run").disabled || $("run").hidden) throw Error("run unavailable");
+  return original;
+}
+async function tap(name, button, original) {
   const heading = $("heading").textContent;
   const start = performance.now();
-  $("run").click();
+  $(button).click();
   const response = until(() => $("heading").textContent !== heading, "feedback").then(nextPaint);
-  const result = await until(() => !$("summary").hidden && !$("task").disabled, "result");
-  if (!["Verified", "Complete"].includes($("heading").textContent) ||
-      !$("summary").textContent.startsWith("Verified") || $("screen").src === original ||
-      $("steps").querySelectorAll("li").length !== (name === "one" ? 1 : 3)) {
-    throw Error("unexpected state " + $("heading").textContent + " / " + $("summary").textContent +
-      " / " + $("steps").textContent);
+  const review = name === "review";
+  const complete = review ?
+    () => !$("approval").hidden && !$("approve").disabled :
+    () => !$("summary").hidden && !$("task").disabled;
+  const result = await until(complete, name);
+  const changed = !review && !["decline","stop"].includes(name);
+  const expected = review ? "Your approval" : changed ? "Verified" : "Stopped";
+  const steps = changed ? (name === "three" ? 3 : 1) : 0;
+  if ($("heading").textContent !== expected ||
+      (changed && !$("summary").textContent.startsWith("Verified")) ||
+      ($("screen").src !== original) !== changed ||
+      $("steps").querySelectorAll("li").length !== steps ||
+      (review && !$("command").textContent.includes("Camera"))) {
+    throw Error(name + " unexpected state " + $("heading").textContent + " / " +
+      $("summary").textContent + " / " + $("steps").textContent + " / " + $("command").textContent);
   }
   await $("screen").decode();
   const paint = await nextPaint();
@@ -53,7 +65,20 @@ async function run() {
     const n = typeof nativeReport === "function" ? 30 : Number(new URL(location.href).searchParams.get("trials"));
     for (let i = 0; i < n; i++) {
       for (const name of i%2 ? ["three","one"] : ["one","three"]) {
-        samples.push(await measure(name));
+        samples.push(await tap(name, "run", await prepare(name)));
+      }
+    }
+    $("mode").click();
+    const review = [...$("modeChoices").querySelectorAll("button")].find(b =>
+      b.querySelector("b").textContent === "Review");
+    review.click();
+    // Measure each user decision separately. No human think time or
+    // extra delays are charged to the app. Use a fresh list every time.
+    for (let i = 0; i < n; i++) {
+      for (const decision of ["approve","decline","stop"]) {
+        const original = await prepare("review");
+        samples.push(await tap("review", "run", original));
+        samples.push(await tap(decision, decision, original));
       }
     }
   } catch (e) { error = String(e); }

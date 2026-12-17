@@ -1,0 +1,63 @@
+// Package uitest checks timings from disposable practice windows. Only
+// test binaries import it. The same browser code runs on both transports.
+package uitest
+
+import (
+	"math"
+	"slices"
+	"testing"
+)
+
+type Sample struct {
+	Case                    string
+	Feedback, Result, Paint float64
+}
+
+type Report struct {
+	Samples []Sample
+	Error   string
+}
+
+// Check uses the nearest-rank percentile. Every sample, including each
+// window's first interaction, contributes to both the tail and miss count.
+func (r Report) Check(t *testing.T, label string, n int) {
+	t.Helper()
+	names := []string{"one", "three", "review", "approve", "decline", "stop"}
+	if r.Error != "" || len(r.Samples) != 8*n || n < 1 {
+		t.Fatalf("%s measurement failed after %d samples: %s", label, len(r.Samples), r.Error)
+	}
+	for _, name := range names {
+		var feedback, result, paint []float64
+		for _, s := range r.Samples {
+			if s.Case != name {
+				continue
+			}
+			if s.Feedback < 0 || s.Result < 0 || s.Paint <= 0 || s.Paint < s.Result || math.IsNaN(s.Feedback+s.Result+s.Paint) {
+				t.Fatalf("invalid timing: %+v", s)
+			}
+			feedback = append(feedback, s.Feedback)
+			result = append(result, s.Result)
+			paint = append(paint, s.Paint)
+		}
+		trials := n
+		if name == "review" {
+			trials *= 3
+		}
+		if len(feedback) != trials {
+			t.Fatal("incomplete sample set", name)
+		}
+		for _, m := range []struct {
+			name   string
+			values []float64
+		}{{"feedback", feedback}, {"result", result}, {"paint", paint}} {
+			v := m.values
+			slices.Sort(v)
+			quantile := func(p int) float64 { return v[(len(v)*p-1)/100] }
+			miss, _ := slices.BinarySearch(v, 100.0)
+			t.Logf("%s %s %s n=%d p50=%.1f p95=%.1f p99=%.1f max=%.1f ms misses=%d", label, name, m.name, trials, quantile(50), quantile(95), quantile(99), v[trials-1], trials-miss)
+			if quantile(95) >= 100 {
+				t.Errorf("%s %s %s exceeded the 100 ms p95 budget", label, name, m.name)
+			}
+		}
+	}
+}

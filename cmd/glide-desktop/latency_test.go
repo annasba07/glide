@@ -12,13 +12,13 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"glide/internal/desktop"
+	"glide/internal/uitest"
 )
 
 // TestMain keeps the test app on the main OS thread, as required by Cocoa.
@@ -49,9 +49,16 @@ func runTestWindow() error {
 import {Events as TestEvents} from "/wails/runtime.js";
 (() => {
   const nativeReport = data => TestEvents.Emit("glide:measure", data);
+  const status = () => [document.visibilityState, document.getElementById("heading")?.textContent,
+    document.getElementById("loading")?.textContent, document.getElementById("message")?.textContent];
+  TestEvents.Emit("glide:progress", status());
+  setInterval(() => TestEvents.Emit("glide:progress", status()), 10000);
 ` + string(test) + "\n})();"
 	base := application.BundledAssetFileServer(assets)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" || strings.HasSuffix(r.URL.Path, ".js") {
+			fmt.Println("Loading", r.URL.Path)
+		}
 		if r.URL.Path != "/app.js" {
 			base.ServeHTTP(w, r)
 			return
@@ -67,13 +74,16 @@ import {Events as TestEvents} from "/wails/runtime.js";
 		Assets:   application.AssetOptions{Handler: handler}, OnShutdown: s.Stop,
 		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 	})
+	app.Event.On("glide:progress", func(e *application.CustomEvent) {
+		fmt.Println("WebView status", e.Data)
+	})
 	app.Event.On("glide:measure", func(e *application.CustomEvent) {
 		b, _ := json.Marshal(e.Data)
 		fmt.Printf("GLIDE_TIMINGS %s\n", b)
 		go app.Quit()
 	})
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name: "practice", Title: "Glide practice test", Width: 1032, Height: 672, URL: "/?trials=30",
+		Name: "practice", Title: "Glide practice test", Width: 1032, Height: 672, URL: "/",
 		Frameless: runtime.GOOS == "windows",
 		Mac:       application.MacWindow{TitleBar: application.MacTitleBarHiddenInset, InvisibleTitleBarHeight: 43},
 		Permissions: map[application.PermissionType]application.Permission{
@@ -88,7 +98,7 @@ func TestPracticeWebView(t *testing.T) {
 	if os.Getenv("GLIDE_TEST_WEBVIEW") != "1" {
 		t.Skip("requires a disposable graphical desktop")
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 70*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
 	proc := exec.CommandContext(ctx, os.Args[0], "-test.run=^$")
 	proc.Env = append(os.Environ(), "GLIDE_WEBVIEW_CHILD=1", "WEBVIEW2_USER_DATA_FOLDER="+t.TempDir())
@@ -96,13 +106,7 @@ func TestPracticeWebView(t *testing.T) {
 	if err != nil {
 		t.Fatalf("test webview failed: %v %s", err, output)
 	}
-	var r struct {
-		Error   string
-		Samples []struct {
-			Case                    string
-			Feedback, Result, Paint float64
-		}
-	}
+	var r uitest.Report
 	for line := range strings.Lines(string(output)) {
 		if _, data, ok := strings.Cut(line, "GLIDE_TIMINGS "); ok {
 			if err = json.NewDecoder(bytes.NewBufferString(data)).Decode(&r); err != nil {
@@ -110,29 +114,8 @@ func TestPracticeWebView(t *testing.T) {
 			}
 		}
 	}
-	if r.Error != "" || len(r.Samples) != 60 {
-		t.Fatalf("webview response: %s; %s", r.Error, output)
+	if r.Error == "" && len(r.Samples) == 0 {
+		t.Fatalf("no measurements received: %s", output)
 	}
-	for _, name := range []string{"one", "three"} {
-		var feedback, result, paint []float64
-		for _, s := range r.Samples {
-			if s.Case == name {
-				feedback = append(feedback, s.Feedback)
-				result = append(result, s.Result)
-				paint = append(paint, s.Paint)
-			}
-		}
-		for _, m := range []struct {
-			name string
-			v    []float64
-		}{{"feedback", feedback}, {"result", result}, {"paint", paint}} {
-			v := m.v
-			if len(v) != 30 {
-				t.Fatal("missing trials")
-			}
-			slices.Sort(v)
-			at, _ := slices.BinarySearch(v, 100.0)
-			t.Logf("WebView %s %s n=%d median=%.1f p95=%.1f max=%.1f ms misses=%d", name, m.name, len(v), v[14], v[28], v[29], len(v)-at)
-		}
-	}
+	r.Check(t, "WebView", 30)
 }

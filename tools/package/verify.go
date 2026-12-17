@@ -23,9 +23,9 @@ func verify(path string, t target) error {
 	}
 	defer archive.Close()
 	prefix := "Glide-" + t.name + "/"
-	required := map[string]bool{
-		"README.md": false, "CONTRIBUTING.md": false, "LICENSE": false, "THIRD_PARTY_NOTICES.txt": false,
-		"SECURITY.md": false, "docs/performance.md": false, "docs/practice.html": false, "docs/verification.json": false, "docs/glide.png": false, "docs/benchmark.json": false,
+	required := map[string]bool{"Glide.py": false}
+	for _, name := range releaseDocs {
+		required[name] = false
 	}
 	if t.os == "windows" {
 		required["Glide.exe"] = true

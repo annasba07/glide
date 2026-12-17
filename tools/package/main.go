@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -23,6 +24,12 @@ import (
 )
 
 const release = buildinfo.Version
+
+// The builder, source allowlist and binary archive verifier must agree.
+var releaseDocs = []string{
+	"LICENSE", "THIRD_PARTY_NOTICES.txt", "README.md", "CONTRIBUTING.md", "SECURITY.md",
+	"docs/performance.md", "docs/calc.md", "docs/practice.html", "docs/verification.json", "docs/glide.png", "docs/benchmark.json",
+}
 
 type target struct{ os, arch, name string }
 
@@ -159,7 +166,7 @@ func build(t target) (string, error) {
 	if err := os.WriteFile(filepath.Join(root, "Glide.py"), adapter, 0644); err != nil {
 		return "", err
 	}
-	for _, name := range []string{"LICENSE", "THIRD_PARTY_NOTICES.txt", "README.md", "CONTRIBUTING.md", "SECURITY.md", "docs/performance.md", "docs/calc.md", "docs/practice.html", "docs/verification.json", "docs/glide.png", "docs/benchmark.json"} {
+	for _, name := range releaseDocs {
 		data, err := os.ReadFile(name)
 		if err != nil {
 			return "", err
@@ -179,8 +186,7 @@ func build(t target) (string, error) {
 // Keep release inputs explicit. In particular, an ignored local SDK, API key
 // file, stale executable or private test recording cannot enter the source zip.
 func include(name string, source bool) bool {
-	switch name {
-	case "LICENSE", "THIRD_PARTY_NOTICES.txt", "README.md", "CONTRIBUTING.md", "SECURITY.md", "docs/glide.png", "docs/performance.md", "docs/calc.md", "docs/practice.html", "docs/verification.json", "docs/benchmark.json":
+	if slices.Contains(releaseDocs, name) {
 		return true
 	}
 	if !source {

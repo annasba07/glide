@@ -360,3 +360,22 @@ func TestStopBeforeStartAndLateStop(t *testing.T) {
 		t.Fatal(res, err)
 	}
 }
+
+func TestOfflinePracticeReportsBatch(t *testing.T) {
+	var sent []Update
+	s := New(func(e Update) { sent = append(sent, e) }, nil)
+	d := request()
+	d.Mode, d.Task = "play", "Pack everything"
+	r, err := s.Run(t.Context(), d)
+	if err != nil || r.State != "done" || r.Stats.Verified != 3 || len(sent) != 1 ||
+		sent[0].Stage != "acting" || sent[0].Image != nil || len(r.Updates) != 4 || r.Sequence != 5 {
+		t.Fatalf("unexpected practice result %v, sent=%d, returned=%d, err=%v", r.Stats, len(sent), len(r.Updates), err)
+	}
+	for i, u := range r.Updates {
+		final := i == 3
+		if u.Sequence != i+2 || u.ID != d.ID || !u.Practice || (u.Image != nil) != final ||
+			(final && u.Stage != "observed") || (!final && u.Stage != "applied") {
+			t.Fatal("bad batched event", i, u.Stage)
+		}
+	}
+}
