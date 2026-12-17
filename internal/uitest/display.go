@@ -12,6 +12,19 @@ type Strip struct {
 	Red        [3]uint8
 }
 
+func (f Strip) Shows(target string) bool {
+	a, b, c := f.Red[0], f.Red[1], f.Red[2]
+	switch target {
+	case "before":
+		return min(a, b, c) > 195
+	case "one":
+		return b < 150 && min(a, c) > 195
+	case "three":
+		return max(a, b, c) < 150
+	}
+	return false
+}
+
 func (r Report) CheckDisplay(t *testing.T, frames []Strip, trials int) {
 	t.Helper()
 	t.Logf("Sampled %d strips of the test window", len(frames))
@@ -25,20 +38,19 @@ func (r Report) CheckDisplay(t *testing.T, frames []Strip, trials int) {
 			at := s.Epoch * 1000
 			baseline, found := false, false
 			for _, f := range frames {
-				if f.End < at-60_000 {
+				if s.From <= 0 || f.Start < s.From*1000 {
 					continue
 				}
-				a, b, c := f.Red[0], f.Red[1], f.Red[2]
-				if f.End <= at && min(a, b, c) > 195 {
+				if f.End <= at && f.Shows("before") {
 					baseline = true
 				}
 				if f.Start < at {
 					continue
 				}
-				if f.End > at+int64(s.Paint+80)*1000 {
+				if f.End > (s.Through+1)*1000 {
 					break
 				}
-				if b < 150 && (name == "one" && min(a, c) > 195 || name == "three" && max(a, c) < 150) {
+				if f.Shows(name) {
 					times = append(times, float64(f.End-at)/1000)
 					found = true
 					break

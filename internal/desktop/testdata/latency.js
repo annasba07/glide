@@ -36,6 +36,10 @@ async function prepare(name) {
 const nativeProbe = typeof observeNative === "boolean" && observeNative;
 const probe = nativeProbe || (typeof observePixels === "boolean" && observePixels);
 let announced = false;
+async function waitForStrip(target) {
+  const response = await fetch("/test-strip?target=" + target + "&stamp=" + Date.now());
+  if (!response.ok || await response.text() !== "ok") throw Error("No matching pixels for " + target);
+}
 async function tap(name, button, original) {
   const sample = probe && (name === "one" || name === "three");
   if (sample && !announced) {
@@ -49,13 +53,14 @@ async function tap(name, button, original) {
     const response = nativeProbe ? await fetch("/test-strip?" + query) :
       await fetch("/probe", {method:"POST", headers:{"X-Practice":"1"},
         body:JSON.stringify(coords.map(v => Math.round(v * scale)))});
-    if (nativeProbe) await new Promise(resolve => setTimeout(resolve, 250));
     if (!response.ok) throw Error("Pixel observer unavailable");
     announced = true;
   }
   // Keep the unchecked and checked states visible to the independent
   // observer. These pauses are outside the start/end of each interaction.
-  if (sample) await nextPaint();
+  const from = sample && nativeProbe ? Date.now() : 0;
+  if (sample && nativeProbe) await waitForStrip("before");
+  else if (sample) await nextPaint();
   const epoch = sample ? Date.now() : 0;
   const heading = $("heading").textContent;
   const start = performance.now();
@@ -79,8 +84,10 @@ async function tap(name, button, original) {
   }
   await $("screen").decode();
   const paint = await nextPaint();
-  if (sample) await new Promise(resolve => setTimeout(resolve, 80));
-  return {case:name, epoch, feedback:(await response) - start, result:result - start, paint:paint - start};
+  if (sample && nativeProbe) await waitForStrip(name);
+  else if (sample) await new Promise(resolve => setTimeout(resolve, 80));
+  const through = sample && nativeProbe ? Date.now() : 0;
+  return {case:name, from, epoch, through, feedback:(await response) - start, result:result - start, paint:paint - start};
 }
 function chooseMode(name) {
   $("mode").click();

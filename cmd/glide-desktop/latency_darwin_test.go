@@ -28,10 +28,31 @@ func init() { watchStrip = stripHandler }
 func stripHandler(parent context.Context, window func() *application.WebviewWindow) http.Handler {
 	ctx, stop := context.WithCancel(parent)
 	var once sync.Once
+	seen := make(chan uitest.Strip)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
+		w.Header().Set("Cache-Control", "no-store")
 		if q.Has("stop") {
 			stop()
+		} else if target := q.Get("target"); target != "" {
+			// Prevent resets from overtaking the observation of a slow
+			// update. The timing uses the first matching sample collected
+			// since the click, including samples before this request.
+			wait, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+			for {
+				select {
+				case <-wait.Done():
+					http.Error(w, "no matching pixels for "+target, http.StatusRequestTimeout)
+					return
+				case f := <-seen:
+					if f.Shows(target) {
+						w.Header().Set("Content-Type", "text/plain")
+						_, _ = w.Write([]byte("ok"))
+						return
+					}
+				}
+			}
 		} else {
 			once.Do(func() {
 				get := func(key string) int { n, _ := strconv.Atoi(q.Get(key)); return n }
@@ -41,7 +62,7 @@ func stripHandler(parent context.Context, window func() *application.WebviewWind
 						win := objc.ID(uintptr(window().NativeWindow()))
 						return uint32(win.Send(objc.RegisterName("windowNumber")))
 					})
-					data, err := sampleStrip(ctx, id, x, y, step, height)
+					data, err := sampleStrip(ctx, id, x, y, step, height, seen)
 					if err != nil {
 						fmt.Println("Strip error:", err)
 					}
@@ -57,7 +78,7 @@ func stripHandler(parent context.Context, window func() *application.WebviewWind
 
 type stripRect struct{ X, Y, W, H float64 }
 
-func sampleStrip(ctx context.Context, id uint32, x, y, step, height int) ([]uitest.Strip, error) {
+func sampleStrip(ctx context.Context, id uint32, x, y, step, height int, seen chan<- uitest.Strip) ([]uitest.Strip, error) {
 	if id == 0 || x < 4 || y < 4 || step < 8 || height < 100 || height > 4096 || step > 512 {
 		return nil, errors.New("invalid test window")
 	}
@@ -149,5 +170,9 @@ func sampleStrip(ctx context.Context, id uint32, x, y, step, height int) ([]uite
 			s.Red[j] = uint8(sum / 49)
 		}
 		samples = append(samples, s)
+		select {
+		case seen <- s:
+		default:
+		}
 	}
 }
