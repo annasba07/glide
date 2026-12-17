@@ -1,4 +1,4 @@
-import {$, call, choice, errorText, icon, node, on, setupWindow} from "./bridge.js";
+import {$, call, choice, errorText, icon, node, on, received, setupWindow} from "./bridge.js";
 import {initSettings, openSettings, prefs} from "./settings.js";
 import {record, speak, stopSpeech} from "./voice.js";
 
@@ -435,6 +435,7 @@ async function enableApproval(e) {
 
 function applyUpdate(e) {
   if (e.id !== current?.id) return;
+  if (e.focusToken) received(e.focusToken);
   if (e.image && e.sequence > lastImage) {
     lastImage = showFrame(e.image) ? e.sequence : 0;
   }

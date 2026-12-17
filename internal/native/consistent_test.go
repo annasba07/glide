@@ -17,7 +17,8 @@ func TestConsistentPrint(t *testing.T) {
 		err   error
 	}{
 		{"AA", 'A', nil}, {"ABB", 'B', nil}, {"ABAA", 'A', nil},
-		{"ABACC", 'C', nil}, {"ABABA", 0, agent.ErrStale},
+		{"ABACC", 'C', nil}, {"ABABAX", 0, errMissing},
+		{"ABABAAA", 'A', nil}, {"ABABABCC", 'C', nil}, {"ABABABAB", 0, agent.ErrStale},
 		{"ABX", 0, errMissing}, {"AC!", 0, context.Canceled},
 	} {
 		t.Run(tc.draws, func(t *testing.T) {

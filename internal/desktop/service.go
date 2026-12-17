@@ -56,6 +56,7 @@ type Update struct {
 	FrameSequence int    `json:"frameSequence,omitempty"`
 	Image         *Image `json:"image,omitempty"`
 	Challenge     string `json:"challenge,omitempty"`
+	FocusToken    string `json:"focusToken,omitempty"`
 	Practice      bool   `json:"practice"`
 }
 

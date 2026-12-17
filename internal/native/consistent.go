@@ -19,7 +19,20 @@ type printHistory []byte
 func (h *printHistory) read(ctx context.Context, bits []byte, draw func() error) error {
 	previous := *h
 	*h = nil
-	for i := 0; i < 5; i++ {
+	// A newly opened form may still be repainting. Only the initial
+	// observation gets a second chance after a brief pause. A previously
+	// approved surface never gets a longer validity window.
+	first := len(previous) == 0
+	for i := 0; i < 8; i++ {
+		if i == 5 {
+			if !first {
+				break
+			}
+			if err := delay(ctx, 12); err != nil {
+				return err
+			}
+			previous = previous[:0]
+		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}

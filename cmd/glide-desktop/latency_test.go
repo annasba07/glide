@@ -146,9 +146,10 @@ import {Events as TestEvents} from "/wails/runtime.js";
 		_, _ = w.Write([]byte(script))
 	})
 	var app *application.App
+	var send func(desktop.Update)
 	s := desktop.New(func(u desktop.Update) {
 		start := time.Now()
-		publishUpdate(app, window, u)
+		send(u)
 		if testFieldWrite() && !u.Practice && (u.Stage == "applied" || u.Stage == "approval" || u.Stage == "observed") {
 			fmt.Printf("GLIDE_FIELD %s %d %d %d %d %d\n", u.Stage, u.LocalSteps,
 				time.Since(start).Microseconds(), u.Stats.DispatchMS, u.Stats.CaptureMS, u.Stats.ElapsedMS-u.Stats.ApprovalMS)
@@ -184,6 +185,7 @@ import {Events as TestEvents} from "/wails/runtime.js";
 			application.PermissionGeolocation: application.PermissionDeny, application.PermissionNotifications: application.PermissionDeny,
 		},
 	})
+	send = publisher(app, window)
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		window.Show()
 		window.Focus()
@@ -212,7 +214,7 @@ func TestPracticeWebView(t *testing.T) {
 	phases := make(map[string][]int64)
 	var r uitest.Report
 	var strip []uitest.Strip
-	var lastApproval int64
+	var lastApproval, approvalWork int64
 	lastApplied := int64(-1)
 	for line := range strings.Lines(string(output)) {
 		if _, data, ok := strings.Cut(line, "GLIDE_STRIP "); ok {
@@ -232,11 +234,13 @@ func TestPracticeWebView(t *testing.T) {
 				lastApplied = capture
 			}
 			if stage == "observed" || stage == "approval" && lastApplied >= 0 {
+				phases["decision work"] = append(phases["decision work"], (work-approvalWork)*1000)
 				phases["post-edit capture"] = append(phases["post-edit capture"], (capture-lastApplied)*1000)
 				lastApplied = -1
 			}
 			if stage == "approval" {
 				lastApproval = capture
+				approvalWork = work
 			}
 			if stage == "observed" {
 				for label, v := range map[string]int64{"dispatch": dispatch, "capture": capture, "work": work} {

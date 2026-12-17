@@ -3,11 +3,14 @@
 package main
 
 import (
+	"crypto/rand"
 	"embed"
 	"log"
 	"log/slog"
 	"runtime"
+	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -17,28 +20,72 @@ import (
 //go:embed ui
 var assets embed.FS
 
-// Keep focus restoration on the same event path in the installed app and
-// the disposable end-to-end test. Confirmation must be available after an edit.
-func publishUpdate(app *application.App, window *application.WebviewWindow, u desktop.Update) {
-	restore := u.Stage == "applied"
-	if runtime.GOOS == "windows" && u.Source == "field" {
-		// Covering the form while it is being read can stall its window
-		// procedure. Bring the panel back for the next review or result,
-		// including a failed readback. No-op runs never take focus.
-		restore = u.Stats.Applied > 0 && (u.Stage == "observed" || u.Stage == "interrupted")
+// An activation can block the WebView's message loop for a full refresh.
+// On Windows, let the field result reach the renderer before switching
+// back. The one-shot token can restore our own window only. A hidden
+// renderer may stop receiving events, so keep a bounded fallback.
+type reviewFocus struct {
+	mu      sync.Mutex
+	pending string
+}
+
+func (f *reviewFocus) replace(token string) {
+	f.mu.Lock()
+	f.pending = token
+	f.mu.Unlock()
+}
+
+func (f *reviewFocus) consume(token string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if token == "" || f.pending != token {
+		return false
 	}
-	if !u.Practice && (restore || u.Stage == "approval") {
-		focusReview(window)
+	f.pending = ""
+	return true
+}
+
+// The packaged app and the end-to-end test use exactly the same handoff.
+func publisher(app *application.App, window *application.WebviewWindow) func(desktop.Update) {
+	var focus reviewFocus
+	restore := func(token string) {
+		if focus.consume(token) {
+			focusReview(window)
+		}
 	}
-	app.Event.Emit("glide:update", u)
+	if runtime.GOOS == "windows" {
+		app.Event.On("glide:received", func(e *application.CustomEvent) {
+			if token, ok := e.Data.(string); ok {
+				restore(token)
+			}
+		})
+		window.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) { focus.replace("") })
+	}
+	return func(u desktop.Update) {
+		focus.replace("")
+		if !u.Practice {
+			field := runtime.GOOS == "windows" && u.Source == "field"
+			switch {
+			case field && u.Stats.Applied > 0 && (u.Stage == "observed" || u.Stage == "approval" || u.Stage == "interrupted"):
+				token := rand.Text()
+				u.FocusToken = token
+				focus.replace(token)
+				time.AfterFunc(40*time.Millisecond, func() { restore(token) })
+			case u.Stage == "approval" || !field && u.Stage == "applied":
+				focusReview(window)
+			}
+		}
+		app.Event.Emit("glide:update", u)
+	}
 }
 
 func main() {
 	var app *application.App
 	var window *application.WebviewWindow
+	var send func(desktop.Update)
 	var hotkey atomic.Bool
 	service := desktop.New(func(u desktop.Update) {
-		publishUpdate(app, window, u)
+		send(u)
 	}, hotkey.Load)
 	app = application.New(application.Options{
 		Name: "Glide", Description: "A window-scoped voice and screen agent",
@@ -62,6 +109,7 @@ func main() {
 			application.PermissionMicrophone:    application.PermissionDefault,
 		},
 	})
+	send = publisher(app, window)
 	window.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) { service.Stop() })
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		err := app.GlobalShortcut.Register("CmdOrCtrl+Shift+Space", func() {

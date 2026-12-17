@@ -3,6 +3,7 @@ import {Call, Events, Window} from "/wails/runtime.js";
 export const $ = id => document.getElementById(id);
 export const call = (name, ...args) => Call.ByName("glide/internal/desktop.Service." + name, ...args);
 export const on = (name, callback) => Events.On("glide:" + name, e => callback(e.data));
+export const received = token => Events.Emit("glide:received", token);
 export const errorText = err => err?.message || String(err);
 export function icon(name) {
   const ns = "http://www.w3.org/2000/svg";

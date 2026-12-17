@@ -60,3 +60,17 @@ func TestBindingContract(t *testing.T) {
 		t.Errorf("missing service methods %v", expected)
 	}
 }
+
+func TestOneShotReviewFocus(t *testing.T) {
+	var f reviewFocus
+	f.replace("earlier")
+	f.replace("current")
+	if f.consume("earlier") || f.consume("") || !f.consume("current") || f.consume("current") {
+		t.Fatal("repeated or superseded activation")
+	}
+	f.replace("closing")
+	f.replace("")
+	if f.consume("closing") {
+		t.Fatal("late activation")
+	}
+}
