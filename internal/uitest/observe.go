@@ -28,10 +28,9 @@ func Observe(parent context.Context,
 		if q.Has("stop") {
 			stop()
 		} else if target := q.Get("target"); target != "" {
-			// Prevent resets from overtaking the observation of a slow
-			// update. The timing uses the first matching sample collected
-			// since the click, including samples before this request.
-			requested := time.Now().UnixMicro()
+			// The observer timestamps both ends with one monotonic clock.
+			// The baseline must reach the browser before it can click.
+			// Preserve all samples while the browser waits for the result.
 			wait, cancel := context.WithTimeout(ctx, 2*time.Second)
 			defer cancel()
 			for {
@@ -41,13 +40,9 @@ func Observe(parent context.Context,
 					http.Error(w, "no matching pixels for "+target, http.StatusRequestTimeout)
 					return
 				case f := <-seen:
-					if f.Start >= requested && f.Shows(target) {
+					if f.Shows(target) {
 						w.Header().Set("Content-Type", "text/plain")
-						stamp := f.End
-						if target == "before" {
-							stamp = f.Start
-						}
-						_, _ = fmt.Fprint(w, stamp)
+						_, _ = fmt.Fprint(w, f.End)
 						return
 					}
 				}

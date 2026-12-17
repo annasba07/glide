@@ -11,7 +11,7 @@ import (
 type Sample struct {
 	Case                    string
 	Feedback, Result, Paint float64
-	From, Epoch, Through    int64
+	From, Through           int64
 }
 
 type Report struct {

@@ -63,7 +63,8 @@ async function tap(name, button, original) {
   // Keep the unchecked and checked states visible to the independent
   // observer. These pauses are outside the start/end of each interaction.
   const from = sample ? await waitForStrip("before") : 0;
-  const epoch = sample ? Date.now() : 0;
+  // The observer clock starts at the last confirmed unchecked image.
+  // Include the trip back to this function in its upper bound.
   const heading = $("heading").textContent;
   const start = performance.now();
   $(button).click();
@@ -87,7 +88,7 @@ async function tap(name, button, original) {
   await $("screen").decode();
   const paint = await nextPaint();
   const through = sample ? await waitForStrip(name) : 0;
-  return {case:name, from, epoch, through, feedback:(await response) - start, result:result - start, paint:paint - start};
+  return {case:name, from, through, feedback:(await response) - start, result:result - start, paint:paint - start};
 }
 function chooseMode(name) {
   $("mode").click();

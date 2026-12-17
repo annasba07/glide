@@ -73,6 +73,7 @@ func sampleStrip(ctx context.Context, id uintptr, x, y, step, height int, seen c
 	pix := unsafe.Slice((*byte)(bits), h*width*4)
 	read, flush := ui.NewProc("PrintWindow"), gdi.NewProc("GdiFlush")
 	var samples []uitest.Strip
+	start := time.Now()
 	ticker := time.NewTicker(5 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -81,7 +82,7 @@ func sampleStrip(ctx context.Context, id uintptr, x, y, step, height int, seen c
 			return samples, nil
 		case <-ticker.C:
 		}
-		f := uitest.Strip{Start: time.Now().UnixMicro()}
+		f := uitest.Strip{Start: time.Since(start).Microseconds()}
 		clear(pix)
 		const clientAndFullContent = 3
 		ok, _, err := read.Call(id, dst, clientAndFullContent)
@@ -89,7 +90,7 @@ func sampleStrip(ctx context.Context, id uintptr, x, y, step, height int, seen c
 			return samples, fmt.Errorf("cannot read test strip: %w", err)
 		}
 		flush.Call()
-		f.End = time.Now().UnixMicro()
+		f.End = time.Since(start).Microseconds()
 		for j := range f.Red {
 			at, sum := ((y+j*step-3)*width+x-3)*4, 0
 			for i := range 49 {

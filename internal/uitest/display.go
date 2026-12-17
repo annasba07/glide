@@ -1,11 +1,12 @@
 package uitest
 
 import (
+	"cmp"
 	"slices"
 	"testing"
 )
 
-// Strip retains only the capture interval (Unix microseconds) and the
+// Strip retains only the capture interval (monotonic microseconds) and the
 // mean red channel at four checkboxes in the synthetic sample image.
 type Strip struct {
 	Start, End int64
@@ -30,11 +31,35 @@ func (f Strip) Shows(target string) bool {
 	return false
 }
 
+// firstChange measures from the confirmed baseline through the very first
+// matching draw. This includes the baseline response to the browser. No
+// browser timestamp, wall clock or estimated transport cost is subtracted.
+func firstChange(s Sample, frames []Strip) (int64, bool) {
+	if s.From <= 0 || s.Through <= s.From {
+		return 0, false
+	}
+	at := func(f Strip, end int64) int { return cmp.Compare(f.End, end) }
+	begin, ok := slices.BinarySearchFunc(frames, s.From, at)
+	if !ok || !frames[begin].Shows("before") {
+		return 0, false
+	}
+	end, ok := slices.BinarySearchFunc(frames, s.Through, at)
+	if !ok || !frames[end].Shows(s.Case) {
+		return 0, false
+	}
+	for _, f := range frames[begin+1 : end+1] {
+		if f.Start >= s.From && f.Shows(s.Case) {
+			return f.End - s.From, true
+		}
+	}
+	return 0, false
+}
+
 func (r Report) CheckDisplay(t *testing.T, frames []Strip, trials int) {
 	t.Helper()
 	var longestRead, gap, previous int64
 	for _, f := range frames {
-		if f.Start <= 0 || f.End < f.Start || f.Start < previous {
+		if f.Start <= 0 || f.End < f.Start || f.Start < previous || f.End <= previous {
 			t.Fatal("invalid display sample interval")
 		}
 		longestRead = max(longestRead, f.End-f.Start)
@@ -45,46 +70,32 @@ func (r Report) CheckDisplay(t *testing.T, frames []Strip, trials int) {
 	}
 	t.Logf("Sampled %d strips of the test window, longest read=%.1f ms longest gap=%.1f ms",
 		len(frames), float64(longestRead)/1000, float64(gap)/1000)
+	var through int64
+	for _, s := range r.Samples {
+		if s.Case != "one" && s.Case != "three" {
+			continue
+		}
+		if s.From <= through {
+			t.Fatal("overlapping display trials")
+		}
+		through = s.Through
+	}
 	for _, name := range []string{"one", "three"} {
 		var times []float64
-		var missing, unchecked int
+		var missing int
 		for _, s := range r.Samples {
 			if s.Case != name {
 				continue
 			}
-			at := s.Epoch * 1000
-			baseline, found := false, false
-			for _, f := range frames {
-				if s.From <= 0 || f.Start < s.From {
-					continue
-				}
-				// The browser received this exact baseline before clicking.
-				// Its Date.now() clock truncates to whole milliseconds.
-				if f.Start == s.From && f.End < at+1000 && f.Shows("before") {
-					baseline = true
-				}
-				if f.Start < at {
-					continue
-				}
-				if f.End > s.Through {
-					break
-				}
-				if f.Shows(name) {
-					times = append(times, float64(f.End-at)/1000)
-					found = true
-					break
-				}
-			}
-			if !baseline {
-				unchecked++
-			}
-			if !found {
+			if delta, ok := firstChange(s, frames); ok {
+				times = append(times, float64(delta)/1000)
+			} else {
 				missing++
 			}
 		}
 		n := len(times)
-		if n != trials || n == 0 || unchecked+missing > 0 {
-			t.Errorf("Window pixels %s n=%d missing baselines=%d missing changes=%d", name, n, unchecked, missing)
+		if n != trials || n == 0 || missing > 0 {
+			t.Errorf("Window pixels %s n=%d invalid baseline or result=%d", name, n, missing)
 			continue
 		}
 		slices.Sort(times)

@@ -47,7 +47,7 @@ button.glass:hover { background:#fff; }
 #loading { text-align:center; font-size:15px; color:#39446d; max-width:320px; }
 #frame,#largeFrame { position:relative; }
 #frame { border-radius:3.2% / 5.3%; box-shadow:0 28px 60px -14px #2b38724a,0 8px 20px -7px #1826612a,0 0 0 1px #fff9; }
-.real #frame { border-radius:4px; }
+.real #frame { border-radius:4px; box-shadow:0 5px 12px #17245224,0 0 0 1px #24325824; }
 #screen,#largeFrame img { display:block; width:100%; height:100%; border-radius:inherit; }
 .marker { position:absolute; width:27px; height:27px; transform:translate(-50%,-50%); border:2px solid white; border-radius:50%; box-shadow:0 0 0 2px var(--blue),0 0 0 8px #405bec30; background:#405bec59; pointer-events:none; }
 .marker:after { content:""; position:absolute; inset:7px; border:2px solid white; background:var(--blue); border-radius:50%; }
@@ -232,6 +232,11 @@ input[type=checkbox] { width:15px; height:15px; accent-color:var(--blue); margin
    on software-rendered Macs. Keep the normal composition path. */
 body.mac #frame { box-shadow:none; outline:1px solid #24325824; }
 body.mac dialog { box-shadow:none; outline:1px solid var(--line); }
+/* Keep the native modal focus trap. An opaque sheet with a crisp border
+   avoids blending the entire window when consent opens and closes. */
+body.mac #consent::backdrop { background:transparent; }
+body.mac #consent { outline:2px solid var(--blue); box-shadow:0 0 0 6px #17245222; }
+body.mac #consent .dialogTitle { border-bottom:1px solid var(--line); padding-bottom:12px; }
 body.mac #composer:not(:focus-within),body.mac button:not(:active),body.mac .glass { box-shadow:none; }
 body.mac button:hover { transition:none; }
 @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }

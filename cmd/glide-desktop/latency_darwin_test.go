@@ -93,6 +93,7 @@ func sampleStrip(ctx context.Context, number uintptr, x, y, step, height int, se
 	}
 	defer release(dc)
 	var samples []uitest.Strip
+	start := time.Now()
 	ticker := time.NewTicker(5 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -102,7 +103,7 @@ func sampleStrip(ctx context.Context, number uintptr, x, y, step, height int, se
 			return samples, nil
 		case <-ticker.C:
 		}
-		s := uitest.Strip{Start: time.Now().UnixMicro()}
+		s := uitest.Strip{Start: time.Since(start).Microseconds()}
 		img := get(region, onlyThisWindow, id, 1<<4) // nominal resolution
 		if img == 0 {
 			return nil, errors.New("window image unavailable")
@@ -110,7 +111,7 @@ func sampleStrip(ctx context.Context, number uintptr, x, y, step, height int, se
 		clear(pix)
 		draw(dc, dest, img)
 		release(img)
-		s.End = time.Now().UnixMicro()
+		s.End = time.Since(start).Microseconds()
 		for row := range s.Red {
 			at, sum := row*step*7*4, 0
 			for k := range 49 {

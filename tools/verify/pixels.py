@@ -18,9 +18,9 @@ def sample(x, y, step):
         raise ValueError("practice image out of view")
     try:
         while True:
-            start = time.time_ns() // 1000
+            start = time.monotonic_ns() // 1000
             data = root.get_image(x - 3, y - 3, 7, 3 * step + 7, X.ZPixmap, 0xffffffff).data
-            end = time.time_ns() // 1000
+            end = time.monotonic_ns() // 1000
             # The lab X server uses 24-bit RGB in 32-bit little-endian ZPixmap.
             def red(i):
                 at = i * step * 7 * 4
