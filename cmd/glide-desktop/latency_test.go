@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -102,6 +103,11 @@ import {Events as TestEvents} from "/wails/runtime.js";
 				http.Error(w, "unexpected edit", http.StatusConflict)
 				return
 			}
+			if !window.IsFocused() {
+				fmt.Println("Form check: review window not foreground", n)
+				http.Error(w, "review window not foreground", http.StatusConflict)
+				return
+			}
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("Content-Type", "text/plain")
 			_, _ = w.Write([]byte("ok"))
@@ -122,7 +128,14 @@ import {Events as TestEvents} from "/wails/runtime.js";
 		_, _ = w.Write([]byte(script))
 	})
 	var app *application.App
-	s := desktop.New(func(u desktop.Update) { publishUpdate(app, window, u) }, nil)
+	s := desktop.New(func(u desktop.Update) {
+		start := time.Now()
+		publishUpdate(app, window, u)
+		if testFieldWrite() && !u.Practice && (u.Stage == "applied" || u.Stage == "approval" || u.Stage == "observed") {
+			fmt.Printf("GLIDE_FIELD %s %d %d %d %d %d\n", u.Stage, u.LocalSteps,
+				time.Since(start).Microseconds(), u.Stats.DispatchMS, u.Stats.CaptureMS, u.Stats.ElapsedMS-u.Stats.ApprovalMS)
+		}
+	}, nil)
 	app = application.New(application.Options{
 		Name: "GlidePracticeTest", LogLevel: slog.LevelError,
 		Services: []application.Service{application.NewService(s)},
@@ -178,6 +191,7 @@ func TestPracticeWebView(t *testing.T) {
 	proc.Env = append(proc.Env, "GLIDE_BENCH_WINDOW="+formID)
 	output, runErr := proc.CombinedOutput()
 	var err error
+	phases := make(map[string][]int64)
 	var r uitest.Report
 	var strip []uitest.Strip
 	for line := range strings.Lines(string(output)) {
@@ -186,7 +200,23 @@ func TestPracticeWebView(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if strings.Contains(line, "Strip error:") || strings.Contains(line, "First practice strip") {
+		if _, data, ok := strings.Cut(line, "GLIDE_FIELD "); ok {
+			var stage string
+			var n int
+			var publish, dispatch, capture, work int64
+			if _, err := fmt.Sscan(data, &stage, &n, &publish, &dispatch, &capture, &work); err != nil {
+				t.Fatal(err)
+			}
+			if stage == "observed" {
+				for label, v := range map[string]int64{"dispatch": dispatch, "capture": capture, "work": work} {
+					k := fmt.Sprintf("%d/%s", n, label)
+					phases[k] = append(phases[k], v*1000)
+				}
+			} else {
+				phases[stage] = append(phases[stage], publish)
+			}
+		}
+		if strings.Contains(line, "Form check:") || strings.Contains(line, "Strip error:") || strings.Contains(line, "First practice strip") {
 			t.Log(line)
 		}
 		if _, data, ok := strings.Cut(line, "GLIDE_TIMINGS "); ok {
@@ -194,6 +224,11 @@ func TestPracticeWebView(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+	}
+	for label, values := range phases {
+		slices.Sort(values)
+		n := len(values)
+		t.Logf("Form phase %s n=%d p50=%.1f p95=%.1f max=%.1f ms", label, n, float64(values[(n-1)/2])/1000, float64(values[(n*95-1)/100])/1000, float64(values[n-1])/1000)
 	}
 	if r.Error == "" && len(r.Samples) == 0 {
 		t.Fatalf("no measurements received: %v %s", runErr, output)

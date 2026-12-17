@@ -21,7 +21,7 @@ var assets embed.FS
 // the disposable end-to-end test. Confirmation must be available after an edit.
 func publishUpdate(app *application.App, window *application.WebviewWindow, u desktop.Update) {
 	if !u.Practice && (u.Stage == "applied" || u.Stage == "approval") {
-		window.Focus()
+		focusReview(window)
 	}
 	app.Event.Emit("glide:update", u)
 }
