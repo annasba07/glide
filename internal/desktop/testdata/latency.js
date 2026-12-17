@@ -50,13 +50,14 @@ async function run() {
   let error = "";
   try {
     await until(() => !$("frame").hidden && !$("refresh").disabled, "startup");
-    const n = Number(new URL(location.href).searchParams.get("trials"));
+    const n = typeof nativeReport === "function" ? 30 : Number(new URL(location.href).searchParams.get("trials"));
     for (let i = 0; i < n; i++) {
       for (const name of i%2 ? ["three","one"] : ["one","three"]) {
         samples.push(await measure(name));
       }
     }
   } catch (e) { error = String(e); }
+  if (typeof nativeReport === "function") return nativeReport({samples, error});
   await fetch("/latency", {
     method:"POST", headers:{"X-Practice":"1"}, body:JSON.stringify({samples, error})
   });

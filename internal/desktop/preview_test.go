@@ -100,6 +100,14 @@ func practiceServer(t *testing.T, mux *http.ServeMux) (*httptest.Server, <-chan 
 				return
 			}
 			write(s.Decide(id, token, string(args[2]) == "true"), nil)
+		case "StopRun":
+			var id string
+			if len(args) != 1 || json.Unmarshal(args[0], &id) != nil {
+				reject()
+				return
+			}
+			s.StopRun(id)
+			write(nil, nil)
 		case "Stop":
 			s.Stop()
 			write(nil, nil)

@@ -90,3 +90,39 @@ func (f *Frame) Base64JPEG() (string, error) {
 	})
 	return f.encoded, f.err
 }
+
+// narrowChange identifies a small vertical band of changed pixels. A caret
+// can have this shape, as can an actual edit. This distinction can request
+// a new review or stop a loop. It never authorizes input or verifies a goal.
+func (f *Frame) narrowChange(other *Frame) bool {
+	if f == nil || other == nil || f == other || f.Screen != other.Screen ||
+		f.Pixels.Rect != other.Pixels.Rect || f.Pixels.Rect.Dx() < 96 || f.Pixels.Rect.Dy() < 72 {
+		return false
+	}
+	a, b := f.Pixels, other.Pixels
+	left, right, first, rows := a.Rect.Dx(), -1, -1, 0
+	for y := range a.Rect.Dy() {
+		begin, end := y*a.Stride, (y+1)*a.Stride
+		if bytes.Equal(a.Pix[begin:end], b.Pix[begin:end]) {
+			continue
+		}
+		if first < 0 {
+			first = y
+		}
+		if y-first >= 64 {
+			return false
+		}
+		rows++
+		for i := begin; i < end; i += 4 {
+			if [4]byte(a.Pix[i:i+4]) == [4]byte(b.Pix[i:i+4]) {
+				continue
+			}
+			x := (i - begin) / 4
+			left, right = min(left, x), max(right, x)
+			if right-left >= 3 {
+				return false
+			}
+		}
+	}
+	return rows >= 8
+}

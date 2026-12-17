@@ -40,7 +40,7 @@ Use **Ctrl+Shift+Space** on Windows or **⌘⇧Space** on Mac to bring Glide for
 | Review | Requests approval before each click, drag, scroll, key or text entry. |
 | Assist | Runs individual direct scrolling, page, zoom and tab shortcuts. Each step in a sequence and every model-proposed input needs approval. |
 
-Each approval is single-use and expires after 60 seconds. Glide checks the selected window and its pixels again before sending input. If the preview of a model action goes stale, Glide may discard that action and ask for one fresh proposal. The new input needs a new approval. Local commands, switch goals, changed window bounds and a second stale preview stop instead. The default is ten steps with a three-minute deadline.
+Each approval is single-use and expires after 60 seconds. Glide checks the selected window and its pixels again before sending input. If the preview of a model action goes stale, Glide may discard that action and ask for one fresh proposal. The new input needs a new approval. For a narrow vertical change such as a blinking caret, Glide can ask you to review a new preview of an exact accessibility match or named field. It rechecks the target and every pixel again. Other local commands, switch goals, changed window bounds and a second stale preview stop. The default is ten steps with a three-minute deadline.
 
 For supported checkboxes and switches, Glide compares the requested states with enabled controls in the selected window. If a model proposes changing more than one switch, Glide asks the same model to interpret the original request and image a second time without showing it the plan. Disagreement stops the plan. Both readings can be wrong. Review the full plan before multiple changes or a follow-up action, then approve each click separately. Glide checks all observed switch states after each click and stops on an unexpected change. Check the plan against your request. A model can misunderstand a constraint, and a verified switch change cannot prove that a document was saved. The app labels model-reported results separately. See [safety and privacy](SECURITY.md) before using live control.
 
@@ -59,6 +59,10 @@ Try `scroll up`, `scroll down`, `page down`, `previous tab`, `next tab`, `zoom i
 **Combine up to five local commands** with `then`. Try `Click Camera then click Headphones` on a fresh practice list. On a real window you can try `Click Search then type "Kyoto"`. Glide resolves each label on a new observation. Guide shows just the first step. Review and Assist require separate approvals. The sequence stops if an intermediate step has no visible effect. Quote typed text when another step follows, as in `type "Kyoto" then press enter`. Unquoted `type` takes all remaining words literally.
 
 For explicit coordinates use `/click 500 500`, `/drag 250 250 750 750` or `/scroll 500 500 -3`. The top left of the selected window is `0 0` and the bottom right is `1000 1000`. Positive scroll values go down. Slash commands stand alone. The source file `internal/agent/action.go` defines the command language and key list. There is no shell command.
+
+### LibreOffice Calc
+
+The [optional Calc tool](docs/calc.md) can fill the Amount column of a selected table and check each formula and result. It runs inside Calc with the local CLI. Each cell needs approval. No model, guessed coordinates or automatic saving are involved.
 
 ### Vision models
 

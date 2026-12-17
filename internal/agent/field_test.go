@@ -180,7 +180,10 @@ func TestFieldEffectsStopOnMismatch(t *testing.T) {
 }
 
 func TestFillGrammar(t *testing.T) {
-	for _, bad := range []string{"fill", "fill City with secret", `fill "" with "new"`, `fill "name" with ""`, `fill "City" "Kyoto"`, `fill "A" with "one" then fill "a" with "two"`, `fill "A" with "one" then click OK`, `type "one" then fill "Test" with "two"`, `fill "A" with "x" and send`, `fill "a" with "a\n"`, `fill "one" with "bad\ud800"`, `fill "a" with "` + strings.Repeat("x", MaxText+1) + `"`} {
+	if cmds, err := Commands("Fill the table using formulas.", Review); err != nil || cmds != nil {
+		t.Fatal("natural request was shadowed", cmds, err)
+	}
+	for _, bad := range []string{"fill", `fill City with "secret"`, `fill "" with "new"`, `fill "name" with ""`, `fill "City" "Kyoto"`, `fill "A" with "one" then fill "a" with "two"`, `fill "A" with "one" then click OK`, `type "one" then fill "Test" with "two"`, `fill "A" with "x" and send`, `fill "a" with "a\n"`, `fill "one" with "bad\ud800"`, `fill "a" with "` + strings.Repeat("x", MaxText+1) + `"`} {
 		if _, err := Commands(bad, Review); err == nil {
 			t.Fatalf("did not fail locally %q", bad)
 		}

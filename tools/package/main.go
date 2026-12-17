@@ -151,7 +151,15 @@ func build(t target) (string, error) {
 			}
 		}
 	}
-	for _, name := range []string{"LICENSE", "THIRD_PARTY_NOTICES.txt", "README.md", "CONTRIBUTING.md", "SECURITY.md", "docs/performance.md", "docs/practice.html", "docs/verification.json", "docs/glide.png", "docs/benchmark.json"} {
+	// The optional Calc script must sit beside the trusted CLI.
+	adapter, err := os.ReadFile("tools/libreoffice/Glide.py")
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(root, "Glide.py"), adapter, 0644); err != nil {
+		return "", err
+	}
+	for _, name := range []string{"LICENSE", "THIRD_PARTY_NOTICES.txt", "README.md", "CONTRIBUTING.md", "SECURITY.md", "docs/performance.md", "docs/calc.md", "docs/practice.html", "docs/verification.json", "docs/glide.png", "docs/benchmark.json"} {
 		data, err := os.ReadFile(name)
 		if err != nil {
 			return "", err
@@ -172,18 +180,18 @@ func build(t target) (string, error) {
 // file, stale executable or private test recording cannot enter the source zip.
 func include(name string, source bool) bool {
 	switch name {
-	case "LICENSE", "THIRD_PARTY_NOTICES.txt", "README.md", "CONTRIBUTING.md", "SECURITY.md", "docs/glide.png", "docs/performance.md", "docs/practice.html", "docs/verification.json", "docs/benchmark.json":
+	case "LICENSE", "THIRD_PARTY_NOTICES.txt", "README.md", "CONTRIBUTING.md", "SECURITY.md", "docs/glide.png", "docs/performance.md", "docs/calc.md", "docs/practice.html", "docs/verification.json", "docs/benchmark.json":
 		return true
 	}
 	if !source {
 		switch name {
-		case "Glide.exe", "glide-cli.exe", "glide", "Glide.app/Contents/MacOS/Glide", "Glide.app/Contents/Info.plist", "Glide.app/Contents/Resources/Glide.icns", "Glide.app/Contents/_CodeSignature/CodeResources":
+		case "Glide.py", "Glide.exe", "glide-cli.exe", "glide", "Glide.app/Contents/MacOS/Glide", "Glide.app/Contents/Info.plist", "Glide.app/Contents/Resources/Glide.icns", "Glide.app/Contents/_CodeSignature/CodeResources":
 			return true
 		}
 		return false
 	}
 	switch name {
-	case "go.mod", "go.sum", ".gitignore", ".gitattributes", ".github/workflows/ci.yml", "tools/compare.py", "tools/voice.test.mjs":
+	case "go.mod", "go.sum", ".gitignore", ".gitattributes", ".github/workflows/ci.yml", "tools/compare.py", "tools/voice.test.mjs", "tools/libreoffice/Glide.py", "tools/verify/Dockerfile", "tools/verify/calc.py", "tools/verify/run.sh":
 		return true
 	}
 	under, _, _ := strings.Cut(name, "/")

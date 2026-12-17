@@ -20,7 +20,7 @@ func TestCommands(t *testing.T) {
 		{[]string{"demo", "--mode", "ask", "--task", "Click Camera"}, true, "0 actions"},
 		{[]string{"demo", "--mode", "ask", "--task", "What is left?"}, true, "Headphones, Camera, Sunglasses"},
 		{[]string{"demo", "--mode", "guide", "--task", "Pack everything"}, true, "0 actions"},
-		{[]string{"demo", "--task", `check "Camera" then uncheck "Passport"`}, true, "2 verified switches"},
+		{[]string{"demo", "--task", `check "Camera" then uncheck "Passport"`}, true, "2 verified changes"},
 		{[]string{"run", "--mode", "ask", "--window", "id", "--task", "scroll down"}, false, "vision model"},
 		{[]string{"doctor"}, true, "key present: true"},
 		{[]string{"run", "--task", "Scroll down"}, false, "--window"},

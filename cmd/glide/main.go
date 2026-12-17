@@ -20,6 +20,7 @@ import (
 	"glide/internal/model"
 	"glide/internal/native"
 	"glide/internal/practice"
+	"glide/internal/sheet"
 )
 
 const help = `Glide · a window-scoped voice and screen agent
@@ -28,6 +29,7 @@ const help = `Glide · a window-scoped voice and screen agent
   glide demo --model NAME                 Use a local Ollama vision model on it
   glide models                            Find installed Ollama vision models
   glide windows                           List available windows
+  glide sheet [--total]                   Verify a selected Calc table over local standard input
   glide run --window ID --task "scroll down"
   glide run --window ID --task "Which page is open?" --mode ask --model NAME --share
   glide --version                         Print the release version
@@ -58,6 +60,11 @@ func execute(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 	case "version", "--version":
 		fmt.Fprintln(out, "Glide", buildinfo.Version)
 		return nil
+	case "sheet":
+		if len(args) > 2 || len(args) == 2 && args[1] != "--total" {
+			return errors.New("use glide sheet [--total] with the Calc adapter")
+		}
+		return sheet.Serve(ctx, in, out, len(args) == 2)
 	case "doctor":
 		fmt.Fprintf(out, "Glide %s · %s/%s · %s\n", buildinfo.Version, runtime.GOOS, runtime.GOARCH, runtime.Version())
 		fmt.Fprintf(out, "Desktop backend: %t\n", runtime.GOOS == "windows" || runtime.GOOS == "darwin")
@@ -209,6 +216,8 @@ func execute(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 	hooks := agent.Hooks{
 		Notify: func(e agent.Event) {
 			switch e.Stage {
+			case "refresh":
+				fmt.Fprintln(out, "Small change in the window. Previous approval discarded. Check the current window.")
 			case "replan":
 				fmt.Fprintln(out, "Window changed. Previous approval discarded. Requesting a fresh proposal.")
 			case "suggested", "applied", "waiting":
@@ -244,8 +253,9 @@ func execute(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 		},
 	}
 	res, err := agent.Run(ctx, target, planner, *task, agent.Options{Mode: agent.Mode(*mode), Steps: *steps, Edge: *edge, Replan: true}, hooks)
+	offlineAnswer := demo && *modelName == "" && res.State == "unverified" && res.Stats.Applied == 0
 	if res.Message != "" && res.State != "suggested" {
-		if res.State == "unverified" {
+		if res.State == "unverified" && !offlineAnswer {
 			fmt.Fprint(out, "Unverified response · ")
 		} else if res.PlannerReply && *modelName != "" {
 			fmt.Fprint(out, "Model response · ")
@@ -256,7 +266,10 @@ func execute(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 	if list, ok := target.(*practice.List); ok && s.Applied > 0 {
 		fmt.Fprintln(out, list.Summary())
 	}
-	fmt.Fprintf(out, "%d ms · %d ms to first proposal · %d captures (%d reused) · %d actions · %d planner calls (%d ms) · %d verified switches · %d replans\n", s.ElapsedMS, s.ReadyMS, s.Captures, s.Reused, s.Applied, s.Requests, s.PlanMS, s.Verified, s.Replans)
+	fmt.Fprintf(out, "%d ms · %d ms to first proposal · %d captures (%d reused) · %d actions · %d planner calls (%d ms) · %d verified changes · %d refreshed approvals · %d replans\n", s.ElapsedMS, s.ReadyMS, s.Captures, s.Reused, s.Applied, s.Requests, s.PlanMS, s.Verified, s.Refreshes, s.Replans)
+	if res.State == "unverified" && !offlineAnswer {
+		return errors.New("the model's response needs independent verification")
+	}
 	return err
 }
 

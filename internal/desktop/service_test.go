@@ -335,3 +335,28 @@ func TestScopeDisagreementThroughProvider(t *testing.T) {
 		t.Fatal("the practice list changed", err)
 	}
 }
+
+func TestStopBeforeStartAndLateStop(t *testing.T) {
+	var s *Service
+	d := request()
+	events := 0
+	s = New(func(e Update) {
+		events++
+		if e.Stage == "approval" {
+			s.StopRun("first")
+			if !s.Decide(e.ID, e.Challenge, true) {
+				t.Fatal("late stop affected another request")
+			}
+		}
+	}, nil)
+	s.StopRun(d.ID)
+	res, err := s.Run(t.Context(), d)
+	if err != nil || res.State != "stopped" || events != 0 || res.Stats.Applied != 0 {
+		t.Fatal(res, err, events)
+	}
+	d.ID = "second"
+	res, err = s.Run(t.Context(), d)
+	if err != nil || res.State != "done" || res.Stats.Verified != 1 {
+		t.Fatal(res, err)
+	}
+}

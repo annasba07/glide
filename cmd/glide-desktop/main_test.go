@@ -40,7 +40,7 @@ func TestBindingContract(t *testing.T) {
 	if !strings.Contains(string(bridge), typ.PkgPath()+"."+typ.Name()+".") {
 		t.Fatal("bridge service name disagrees with Go type")
 	}
-	expected := map[string]int{"Info": 0, "Preview": 2, "Models": 1, "Run": 1, "Check": 1, "Stop": 0, "Windows": 0, "Decide": 3, "Transcribe": 2}
+	expected := map[string]int{"Info": 0, "Preview": 2, "Models": 1, "Run": 1, "Check": 1, "Stop": 0, "StopRun": 1, "Windows": 0, "Decide": 3, "Transcribe": 2}
 	for i := range value.NumMethod() {
 		m := value.Method(i)
 		n, ok := expected[m.Name]

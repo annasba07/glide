@@ -309,6 +309,7 @@ function guide(action) {
   }
   return describe(action);
 }
+let scrolling = false;
 function step(msg, wait) {
   const list = $("steps");
   const old = list.querySelector(".pending");
@@ -318,7 +319,14 @@ function step(msg, wait) {
     if (wait) li.classList.add("pending");
     li.append(icon(wait ? "clock" : "check"), node("span", msg));
     list.append(li);
-    list.scrollTop = list.scrollHeight;
+    // Several events can land in one frame. Never force a layout for each.
+    if (!scrolling) {
+      scrolling = true;
+      requestAnimationFrame(() => {
+        scrolling = false;
+        list.scrollTop = list.scrollHeight;
+      });
+    }
   }
 }
 
@@ -359,6 +367,7 @@ on("update", e => {
   switch (e.stage) {
     case "capture": step("Reading the selected window…", true); break;
     case "locating": step("Looking for a matching control…", true); break;
+    case "refresh": marker(); step("Preview changed. Check the new image before approving again."); break;
     case "replan": marker(); step("Window changed. Previous approval discarded."); break;
     case "checking": step("Checking the proposed changes against your request…", true); break;
     case "verifying": step(e.source === "field" ? "Checking field values…" : "Checking switch states…", true); break;
@@ -428,7 +437,7 @@ function finish(result) {
   const s = result.stats;
   $("heading").textContent = ({
     suggested:"Next step", stopped:"Stopped", done:"Verified", ask:"Your turn", error:"Paused",
-    sent:"Input sent", unverified:"Unverified response"
+    answer:"Answer", sent:"Input sent", unverified:"Unverified response"
   })[result.state] || "Task";
   step("");
   if (s) {
@@ -439,7 +448,7 @@ function finish(result) {
     for (const [name,value] of [
       ["Window captures", s.captures], ["Identical captures reused", s.reused],
       ["Planner calls", s.requests], ["Actions applied", s.applied],
-      ["Verified changes", s.verified], ["Stale previews replanned", s.replans],
+      ["Verified changes", s.verified], ["New approvals requested", s.refreshes], ["Stale previews replanned", s.replans],
       ["First proposal", duration(s.readyMs)], ["Waiting for approval", duration(s.approvalMs)],
       ["Verification reads", duration(s.verifyMs)], ["Capture time", s.captureMs + " ms"], ["Planner time", s.planMs + " ms"],
       ["Input time", s.dispatchMs + " ms"], ["Total including approval", s.elapsedMs + " ms"]
@@ -461,7 +470,7 @@ function finish(result) {
   else if (result.state === "error") box.textContent = result.message[0].toUpperCase() + result.message.slice(1);
   else if (result.state === "unverified") box.textContent = "Check the window. Glide could not confirm this response.\n" + result.message;
   else box.textContent = result.message;
-  if (prefs.readAloud && ["done","ask"].includes(result.state)) {
+  if (prefs.readAloud && ["done","ask","answer"].includes(result.state)) {
     try { speak(result.message); } catch (e) { report(errorText(e)); }
   }
 }
@@ -491,7 +500,10 @@ async function run() {
   report("");
   updateControls();
   try {
-    const route = await call("Check", d);
+    // Offline practice cannot share or control anything. Run validates
+    // the request and exact consent again in Go, including this path.
+    const route = d.window === practice && !d.useModel ?
+      {destination:"", control:false} : await call("Check", d);
     d.destination = route.destination;
     d.allowControl = route.control;
     if (route.destination || route.control) {
@@ -635,7 +647,7 @@ function stop() {
     step("Cancelling the task…", true);
     $("approval").hidden = true;
     pending = null;
-    call("Stop").catch(e => report(errorText(e)));
+    call("StopRun", current.id).catch(e => report(errorText(e)));
   }
 }
 $("stop").onclick = stop;

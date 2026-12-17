@@ -70,12 +70,14 @@ type approval struct {
 }
 
 type Service struct {
-	notify   func(Update)
-	shortcut func() bool
-	mu       sync.Mutex
-	list     *practice.List
-	cancel   context.CancelFunc
-	pending  *approval
+	notify    func(Update)
+	shortcut  func() bool
+	mu        sync.Mutex
+	list      *practice.List
+	cancel    context.CancelFunc
+	pending   *approval
+	activeID  string
+	stoppedID string
 }
 
 func New(notify func(Update), shortcut func() bool) *Service {
@@ -90,21 +92,42 @@ func (s *Service) Info() Info {
 	return Info{Version: buildinfo.Version, OS: runtime.GOOS, Keys: keys, Shortcut: s.shortcut != nil && s.shortcut()}
 }
 
-func (s *Service) begin(parent context.Context) (context.Context, func(), error) {
+func (s *Service) begin(parent context.Context, id string) (context.Context, func(), error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if id != "" && id == s.stoppedID {
+		return nil, nil, context.Canceled
+	}
 	if s.cancel != nil {
 		return nil, nil, errors.New("another operation is in progress")
 	}
 	ctx, cancel := context.WithTimeout(parent, 3*time.Minute)
 	s.cancel = cancel
+	s.activeID = id
 	return ctx, func() {
 		cancel()
 		s.mu.Lock()
 		s.cancel = nil
+		s.activeID = ""
 		s.pending = nil
 		s.mu.Unlock()
 	}, nil
+}
+
+// StopRun is scoped to the request shown in the UI. A cancellation can
+// overtake the Run RPC. Remember that ID so it cannot start afterward.
+// The UI issues a fresh random ID for every run and allows one at a time.
+func (s *Service) StopRun(id string) {
+	if !agent.CleanText(id, 100) {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stoppedID = id
+	if s.activeID == id && s.cancel != nil {
+		s.cancel()
+		s.pending = nil
+	}
 }
 
 func (s *Service) Stop() {
@@ -175,7 +198,7 @@ func screen(f *agent.Frame) (*Image, error) {
 }
 
 func (s *Service) Preview(parent context.Context, id string, reset bool) (*Image, error) {
-	ctx, end, err := s.begin(parent)
+	ctx, end, err := s.begin(parent, "")
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +264,10 @@ type Report struct {
 
 func (s *Service) Run(parent context.Context, d Start) (Report, error) {
 	var result Report
-	ctx, end, err := s.begin(parent)
+	ctx, end, err := s.begin(parent, d.ID)
+	if errors.Is(err, context.Canceled) {
+		return Report{Result: agent.Result{State: "stopped", Message: "Stopped."}}, nil
+	}
 	if err != nil {
 		return result, err
 	}
@@ -334,6 +360,9 @@ func (s *Service) Run(parent context.Context, d Start) (Report, error) {
 		}
 		s.notify(update(agent.Event{Stage: "observed", Frame: f, Stats: state.Stats}))
 	}
+	if sim && !d.UseModel && state.State == "unverified" && state.Stats.Applied == 0 {
+		state.State = "answer"
+	}
 	result = Report{Result: state, Sequence: seq}
 	if err != nil {
 		return result, err
@@ -354,7 +383,7 @@ func (s *Service) Transcribe(parent context.Context, c model.Voice, encoded stri
 	if len(encoded) > base64.StdEncoding.EncodedLen(model.MaxAudio) {
 		return "", errors.New("record a shorter clip")
 	}
-	ctx, end, err := s.begin(parent)
+	ctx, end, err := s.begin(parent, "")
 	if err != nil {
 		return "", err
 	}

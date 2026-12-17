@@ -106,3 +106,82 @@ func TestModelClaimIsNotEvidence(t *testing.T) {
 		}
 	}
 }
+
+type blinkingTarget struct {
+	fake
+	band image.Rectangle
+}
+
+func (d *blinkingTarget) FindLabel(ctx context.Context, f *Frame, label string) (image.Rectangle, error) {
+	return image.Rect(10, 10, 90, 40), ctx.Err()
+}
+func (d *blinkingTarget) Synchronous() bool { return true }
+func (d *blinkingTarget) Capture(ctx context.Context, edge int) (*Frame, error) {
+	d.captures++
+	img := image.NewRGBA(image.Rect(0, 0, 640, 320))
+	for y := d.band.Min.Y; y < d.band.Max.Y; y++ {
+		for x := d.band.Min.X; x < d.band.Max.X; x++ {
+			img.Pix[img.PixOffset(x, y)] = d.version
+		}
+	}
+	return NewFrame(img, img.Rect)
+}
+
+func TestNarrowChangeRequiresFreshReview(t *testing.T) {
+	for _, test := range []string{"accept", "decline", "stale again", "partial pixel", "wide", "tall", "disabled", "automatic", "typing", "model"} {
+		t.Run(test, func(t *testing.T) {
+			d := &blinkingTarget{band: image.Rect(20, 10, 22, 34)}
+			opts := Options{Mode: Review, Replan: true}
+			task := "click Target"
+			var p Planner
+			calls := 0
+			want, approvals, inputs := error(nil), 2, 1
+			switch test {
+			case "decline":
+				want, inputs = ErrRejected, 0
+			case "stale again":
+				want, inputs = ErrStale, 0
+			case "partial pixel", "wide", "tall", "disabled":
+				want, approvals, inputs = ErrStale, 1, 0
+				switch test {
+				case "partial pixel":
+					d.band = image.Rect(20, 10, 21, 11)
+				case "wide":
+					d.band.Max.X = 24
+				case "tall":
+					d.band.Max.Y = 75
+				case "disabled":
+					opts.Replan = false
+				}
+			case "typing":
+				task = "type Hello"
+				want, approvals, inputs = ErrStale, 1, 0
+			case "automatic":
+				task = "scroll down"
+				opts.Mode = Assist
+				approvals = 0
+			case "model":
+				task = "continue here"
+				p = next(func(_ context.Context, req Request) (Action, error) {
+					calls++
+					if len(req.History) == 0 {
+						return Action{Op: "locate", Text: "Target"}, nil
+					}
+					return Action{Op: "done", Text: "Sent"}, nil
+				})
+			}
+			var previews []*Frame
+			res, err := Run(t.Context(), d, p, task, opts, Hooks{Confirm: func(_ context.Context, e Event) bool {
+				previews = append(previews, e.Frame)
+				if len(previews) == 1 || test == "stale again" {
+					d.version++
+				}
+				return len(previews) == 1 || test != "decline"
+			}})
+			if !errors.Is(err, want) || len(previews) != approvals || d.applied != inputs || res.Stats.Replans != 0 ||
+				(approvals == 2 && (res.Stats.Refreshes != 1 || previews[0].Equal(previews[1]))) || (test == "model" && calls != 2) {
+				t.Fatal(res, err, d.applied, len(previews), calls)
+			}
+		})
+	}
+}

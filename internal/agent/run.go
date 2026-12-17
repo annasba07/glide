@@ -111,6 +111,7 @@ type Stats struct {
 	Applied    int   `json:"applied"`
 	Verified   int   `json:"verified"`
 	Replans    int   `json:"replans"`
+	Refreshes  int   `json:"refreshes"`
 	CaptureMS  int64 `json:"captureMs"`
 	PlanMS     int64 `json:"planMs"`
 	DispatchMS int64 `json:"dispatchMs"`
@@ -409,13 +410,72 @@ func (r *run) checkLabel(a Action) error {
 	return nil
 }
 
+// review returns true only when the planner needs to start over on a new
+// frame. All approvals are single-use, including the refreshed preview.
+func (r *run) review(a Action) (bool, error) {
+	needs := len(r.commands) > 1 || needsApproval(r.opts.Mode, a, r.local())
+	for refresh := false; ; refresh = true {
+		if needs {
+			if err := r.confirm(&a, false); err != nil {
+				return false, err
+			}
+		}
+		// Finish potentially slow accessibility work before the final pixel check.
+		if err := r.checkLabel(a); err != nil {
+			return false, err
+		}
+		check, err := r.capture(r.frame)
+		if err != nil {
+			return false, err
+		}
+		if check == r.frame {
+			return false, nil
+		}
+		if !r.opts.Replan || refresh || r.completed != nil || r.stats.Replans > 0 || check.Screen != r.frame.Screen {
+			return false, ErrStale
+		}
+		// For a thin change and the same resolved target, spend one extra
+		// human review instead of repeating a model call. Never move the
+		// action. A second stale preview stops here without touching the app.
+		if check.narrowChange(r.frame) {
+			// A narrow difference can also mean focus moved. A pointer
+			// estimate, OCR hit or key cannot identify where an edit goes.
+			if !needs || r.plan != nil || !(r.fields != nil || r.source == "accessibility" && r.label != "" && a.Op == "click") {
+				return false, ErrStale
+			}
+			r.frame = check
+			if !r.local() && r.guard.repeated(check, a) {
+				return false, ErrCycle
+			}
+			if err := r.checkLabel(a); err != nil {
+				return false, err
+			}
+			r.stats.Refreshes++
+			r.notify("refresh", nil)
+			continue
+		}
+		if !r.local() && r.plan == nil && r.step < r.opts.Steps {
+			r.frame = check
+			r.unchanged = false
+			r.replanned = true
+			r.stats.Replans++
+			r.notify("replan", nil)
+			return true, nil
+		}
+		return false, ErrStale
+	}
+}
+
 func (r *run) dispatch(a Action) (bool, error) {
 	if a.Op == "wait" {
 		r.notify("waiting", &a)
 		return false, pause(r.ctx, time.Duration(a.Amount)*time.Millisecond)
 	}
-	if r.unchanged && len(r.history) > 0 && r.history[len(r.history)-1] == a {
-		return false, ErrNoProgress
+	if r.unchanged && len(r.history) > 0 {
+		prior := r.history[len(r.history)-1]
+		if prior == a || prior.Pointer() && (a.Op == "type" || a.Op == "key" && (a.Text == "enter" || a.Text == "delete" || a.Text == "backspace")) {
+			return false, ErrNoProgress
+		}
 	}
 	if !r.local() {
 		if r.guard.repeated(r.frame, a) {
@@ -425,32 +485,9 @@ func (r *run) dispatch(a Action) (bool, error) {
 			return false, err
 		}
 	}
-	if len(r.commands) > 1 || needsApproval(r.opts.Mode, a, r.local()) {
-		if err := r.confirm(&a, false); err != nil {
-			return false, err
-		}
-	}
-	// Never relocate an approved input. A new observation may instead yield
-	// one completely new proposal, subject to a new approval and step budget.
-	// Accessibility providers can be slow. Resolve the approved metadata
-	// again first, then check the pixels immediately before dispatch.
-	if err := r.checkLabel(a); err != nil {
-		return false, err
-	}
-	check, err := r.capture(r.frame)
-	if err != nil {
-		return false, err
-	}
-	if check != r.frame {
-		if r.opts.Replan && !r.local() && r.plan == nil && r.completed == nil && r.stats.Replans == 0 && r.step < r.opts.Steps && check.Screen == r.frame.Screen {
-			r.frame = check
-			r.unchanged = false
-			r.replanned = true
-			r.stats.Replans++
-			r.notify("replan", nil)
-			return true, nil
-		}
-		return false, ErrStale
+	retry, err := r.review(a)
+	if retry || err != nil {
+		return retry, err
 	}
 	if err := r.ctx.Err(); err != nil {
 		return false, err

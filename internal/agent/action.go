@@ -196,8 +196,8 @@ func Instant(task string) (a Action, local bool, err error) {
 	}
 	lower := strings.ToLower(task)
 	// A fill is an explicit, local-only replacement. Never forward an
-	// invalid field command (which may contain private text) to a model.
-	if lower == "fill" || strings.HasPrefix(lower, "fill ") {
+	// invalid quoted field command (which may contain private text) to a model.
+	if lower == "fill" || strings.HasPrefix(lower, "fill ") && strings.Contains(task, "\"") {
 		a, err = parseFill(task[4:])
 		return a, true, err
 	}

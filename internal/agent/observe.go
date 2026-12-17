@@ -47,7 +47,7 @@ func (r *run) observe(a Action, last bool) error {
 			return err
 		}
 		r.frame = f
-		r.unchanged = f.Equal(before)
+		r.unchanged = f.Equal(before) || (p == nil && !last && f.narrowChange(before))
 		if p != nil {
 			t := time.Now()
 			err = p.check(r.ctx, r.target, f, true)
