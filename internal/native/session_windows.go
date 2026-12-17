@@ -4,6 +4,8 @@ package native
 
 import (
 	"context"
+	"image"
+
 	"glide/internal/wincom"
 )
 
@@ -11,7 +13,9 @@ import (
 // references to actual controls and cached properties are released at the
 // end of each query, before any request can return to the caller.
 type platformState struct {
-	client *automationSession
+	client    *automationSession
+	print     printHistory
+	printArea image.Rectangle
 }
 
 type automationSession struct {
@@ -20,6 +24,8 @@ type automationSession struct {
 }
 
 func (s *platformState) close() {
+	s.print = nil
+	s.printArea = image.Rectangle{}
 	if s.client != nil {
 		close(s.client.stop)
 		s.client = nil

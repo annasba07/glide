@@ -3,35 +3,38 @@ package native
 import (
 	"bytes"
 	"context"
-	"slices"
+	"fmt"
 
 	"glide/internal/agent"
 )
 
-// consistentPrint acquires one observation of a classic Windows form.
-// A successful PrintWindow can still return only the background of the
-// last child. Require two consecutive identical, complete bitmap reads
-// before publishing anything. Never merge regions, vote or mask pixels.
-func consistentPrint(ctx context.Context, bits []byte, draw func() error) error {
-	var previous []byte
+// printHistory owns one full, unscaled Win32 bitmap for a single open
+// window. It never aliases the OS surface or a published preview.
+type printHistory []byte
+
+// A successful PrintWindow can return only the background of the last
+// child. Require two consecutive identical draws, including at least one
+// fresh draw in this call. A change always needs two fresh matches.
+// Any error discards the candidate, even after an earlier good capture.
+func (h *printHistory) read(ctx context.Context, bits []byte, draw func() error) error {
+	previous := *h
+	*h = nil
 	for i := 0; i < 5; i++ {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if i > 0 {
-			clear(bits)
-		}
+		clear(bits)
 		if err := draw(); err != nil {
 			return err
 		}
-		if i > 0 && bytes.Equal(previous, bits) {
-			return ctx.Err()
+		if err := ctx.Err(); err != nil {
+			return err
 		}
-		if i == 0 {
-			previous = slices.Clone(bits)
-		} else {
-			copy(previous, bits)
+		if len(previous) != 0 && bytes.Equal(previous, bits) {
+			*h = previous
+			return nil
 		}
+		previous = append(previous[:0], bits...)
 	}
-	return agent.ErrStale
+	return fmt.Errorf("the selected window did not finish redrawing: %w", agent.ErrStale)
 }

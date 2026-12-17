@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"image"
 	"os"
@@ -298,6 +299,7 @@ func comparePrints(t *testing.T, w *Window, f *agent.Frame) {
 	raw, ready := map[[32]byte]int{}, map[[32]byte]int{}
 	var times []time.Duration
 	var stopped int
+	var history printHistory
 	for range captures {
 		s, err := newSurface(dx, dy)
 		if err != nil {
@@ -307,7 +309,7 @@ func comparePrints(t *testing.T, w *Window, f *agent.Frame) {
 		first := true
 		start := time.Now()
 		var firstKey [32]byte
-		result := consistentPrint(t.Context(), bits, func() error {
+		result := history.read(t.Context(), bits, func() error {
 			if ok, _, _ := printWindow.Call(w.handle, s.dc, 0); ok == 0 {
 				return errMissing
 			}
@@ -324,7 +326,7 @@ func comparePrints(t *testing.T, w *Window, f *agent.Frame) {
 			ready[sha256.Sum256(bits)]++
 		}
 		s.close()
-		if result == agent.ErrStale {
+		if errors.Is(result, agent.ErrStale) {
 			stopped++
 		} else if result != nil {
 			t.Fatal(result)
@@ -372,7 +374,7 @@ func profileWindow(t *testing.T, w *Window, f *agent.Frame) {
 		t.Fatal(err)
 	}
 	defer s.close()
-	for _, flag := range []uintptr{2, 0} {
+	for _, flag := range []uintptr{2, 0, 1} {
 		measure(fmt.Sprintf("PrintWindow(%d)", flag), func() {
 			ok, _, _ := printWindow.Call(w.handle, s.dc, flag)
 			if ok == 0 {

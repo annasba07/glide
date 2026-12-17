@@ -193,9 +193,15 @@ func (w *Window) activate(ctx context.Context, f *agent.Frame) error {
 		return errBusy
 	}
 	if uintptr(windows.GetForegroundWindow()) != w.handle {
-		setForeground.Call(w.handle)
-		for i := 0; i < 20 && uintptr(windows.GetForegroundWindow()) != w.handle; i++ {
-			if err := delay(ctx, 10); err != nil {
+		ok, _, _ := setForeground.Call(w.handle)
+		// Activation can be queued on the other thread. Let it process
+		// WM_NULL with a short timeout, then check foreground ownership
+		// independently. A reply alone never authorizes an edit.
+		if ok != 0 && uintptr(windows.GetForegroundWindow()) != w.handle {
+			sendWithTimeout.Call(w.handle, 0, 0, 0, 0x23, 15, 0)
+		}
+		for i := 0; i < 22 && uintptr(windows.GetForegroundWindow()) != w.handle; i++ {
+			if err := delay(ctx, min(10, 1<<min(i, 4))); err != nil {
 				return err
 			}
 		}

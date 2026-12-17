@@ -25,7 +25,8 @@ func TestConsistentPrint(t *testing.T) {
 			defer cancel()
 			buf := make([]byte, 4096)
 			n := 0
-			err := consistentPrint(ctx, buf, func() error {
+			var h printHistory
+			err := h.read(ctx, buf, func() error {
 				if n >= len(tc.draws) || buf[4095] != 0 {
 					t.Fatal("unexpected read or residual data")
 				}
@@ -45,4 +46,38 @@ func TestConsistentPrint(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPrintHistoryAlwaysChecksFreshPixels(t *testing.T) {
+	var h printHistory
+	bits := make([]byte, 1024)
+	run := func(seq string, want error) {
+		t.Helper()
+		i := 0
+		err := h.read(t.Context(), bits, func() error {
+			if i == len(seq) || bits[100] != 0 {
+				t.Fatal("unexpected read or residual data", seq, i)
+			}
+			bits[100] = seq[i]
+			i++
+			if bits[100] == '!' {
+				return errMissing
+			}
+			return nil
+		})
+		if i != len(seq) || !errors.Is(err, want) || err != nil && h != nil {
+			t.Fatal(seq, i, err, len(h))
+		}
+		clear(bits) // Releasing a surface must not mutate the prior frame.
+	}
+	run("AA", nil)
+	run("A", nil)
+	run("BB", nil)
+	run("ABB", nil)
+	run("ABABA", agent.ErrStale)
+	run("AA", nil)
+	run("!", errMissing)
+	run("AA", nil)
+	bits = make([]byte, 2048)
+	run("AA", nil)
 }

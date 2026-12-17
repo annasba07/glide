@@ -198,6 +198,17 @@ func (w *Window) render(ctx context.Context, edge int, retry bool) (*agent.Frame
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
+	// Capture workers run serially. Take ownership before calling the
+	// target so Close never waits for it. Only return confirmed bytes
+	// to the session after a successful capture with the same bounds.
+	var history printHistory
+	var lastArea image.Rectangle
+	if w.state != nil {
+		w.state.mu.Lock()
+		history, lastArea = w.state.print, w.state.printArea
+		w.state.print = nil
+		w.state.mu.Unlock()
+	}
 	area, err := w.bounds()
 	if err != nil {
 		return nil, err
@@ -236,8 +247,12 @@ func (w *Window) render(ctx context.Context, edge int, retry bool) (*agent.Frame
 	// continue through the full-content compositor path.
 	if !retry && area.Dx()*area.Dy() <= 4<<20 && len(w.classicEdits()) != 0 {
 		flags = 0
-		err = consistentPrint(ctx, unsafe.Slice((*byte)(src.bits), 4*area.Dx()*area.Dy()), draw)
+		if area != lastArea {
+			history = nil
+		}
+		err = history.read(ctx, unsafe.Slice((*byte)(src.bits), 4*area.Dx()*area.Dy()), draw)
 	} else {
+		history = nil
 		err = draw()
 	}
 	if err != nil {
@@ -262,5 +277,9 @@ func (w *Window) render(ctx context.Context, edge int, retry bool) (*agent.Frame
 	if !resizeBGR(srcPixels, area.Dx(), area.Dy(), dst, width, height) {
 		return nil, errBlank
 	}
-	return store.publish(pixels, area)
+	f, err := store.publish(pixels, area)
+	if err == nil && w.state != nil {
+		w.state.print, w.state.printArea = history, area
+	}
+	return f, err
 }
