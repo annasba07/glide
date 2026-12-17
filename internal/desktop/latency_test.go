@@ -110,7 +110,7 @@ func TestFeedbackLatency(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	data.Check(t, "Firefox", n, false)
+	data.Check(t, "Firefox", n, false, false)
 	if testing.Verbose() && (probe || strings.EqualFold(os.Getenv("GLIDE_RAW_TIMINGS"), "1")) {
 		_ = json.NewEncoder(os.Stdout).Encode(data.Samples)
 	}

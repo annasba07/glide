@@ -95,7 +95,7 @@ async function pendingStep(name, button, condition) {
   $(button).click();
   const response = until(() => $("heading").textContent !== heading, name + " feedback").then(nextPaint);
   const result = await until(condition, name);
-  if (name === "field") await $("screen").decode();
+  if (["field", "field-apply", "field-review"].includes(name)) await $("screen").decode();
   const paint = await nextPaint();
   return {case:name, feedback:(await response) - start, result:result - start, paint:paint - start};
 }
@@ -178,6 +178,45 @@ async function run() {
             !$("summary").textContent.includes("Valencia " + i) ||
             !$("approval").hidden || $("steps").children.length !== 0)
           throw Error("Invalid field suggestion " + $("summary").textContent);
+      }
+    }
+    if (typeof writeForm === "boolean" && writeForm) {
+      // This is the parent process's temporary Windows form. Prove it
+      // was untouched in Guide. Then check all three controls after each
+      // single-use acceptance, outside the measured interval.
+      const verify = async i => {
+        const response = await fetch("/test-readback?n=" + i);
+        if (!response.ok || await response.text() !== "ok") throw Error("Wrong form state after trial " + i);
+        await nextPaint();
+      };
+      await verify(-1);
+      chooseMode("Review");
+      const reviewable = () => !$("approval").hidden && !$("approve").disabled;
+      const finished = () => !$("summary").hidden && !$("task").disabled;
+      for (let i = 0; i < n; i++) {
+        const value = "Valencia " + i;
+        $("task").value = 'fill "Destination" with "' + value + '"';
+        $("task").dispatchEvent(new Event("input"));
+        await nextPaint();
+        samples.push(await pendingStep("field-consent", "run", () =>
+          $("consent").open && !$("controlNotice").hidden && $("recipient").hidden));
+        samples.push(await pendingStep("field-review", "allow", () => reviewable() || finished()));
+        for (let attempt = 0; ; attempt++) {
+          const command = $("command").textContent;
+          if (!reviewable() || !command.includes('"Destination"') || !command.includes('"' + value + '"'))
+            throw Error("Invalid field review " + i + " " + $("summary").textContent);
+          const row = await pendingStep("field-apply", "approve", () => reviewable() || finished());
+          if (!reviewable()) {
+            samples.push(row);
+            break;
+          }
+          if (attempt) throw Error("Repeated stale preview");
+          samples.push({...row, case:"field-refresh"});
+          await verify(i-1);
+        }
+        if ($("heading").textContent !== "Verified" || !$("summary").textContent.includes("field values"))
+          throw Error("Unverified form result " + i + " " + $("summary").textContent);
+        await verify(i);
       }
     }
     // Measure idle two-frame cadence separately after all trials. Never

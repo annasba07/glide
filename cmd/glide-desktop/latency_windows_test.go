@@ -13,11 +13,51 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func init() { benchmarkWindow = newGuideWindow }
+func init() {
+	benchmarkWindow = newGuideWindow
+	readback = verifyFixture
+}
+
+// Read the controls directly, without relying on Glide's accessibility
+// adapter. Only the exact HWND and class in our test parent are accepted.
+func verifyFixture(id string, trial int) error {
+	var pid uint32
+	var h uintptr
+	if n, err := fmt.Sscanf(id, "%x-%x", &pid, &h); err != nil || n != 2 || int(pid) != os.Getppid() || h == 0 {
+		return fmt.Errorf("invalid test parent")
+	}
+	var actual uint32
+	var kind [64]uint16
+	if _, err := windows.GetWindowThreadProcessId(windows.HWND(h), &actual); err != nil || actual != pid {
+		return fmt.Errorf("unexpected fixture PID")
+	}
+	if _, err := windows.GetClassName(windows.HWND(h), &kind[0], int32(len(kind))); err != nil ||
+		windows.UTF16ToString(kind[:]) != "GlideGuideFixture" {
+		return fmt.Errorf("unexpected fixture class")
+	}
+	ui := windows.NewLazySystemDLL("user32.dll")
+	for child := uintptr(50); child <= 52; child++ {
+		edit, _, _ := ui.NewProc("GetDlgItem").Call(h, child)
+		var value [64]uint16
+		ui.NewProc("SendMessageW").Call(edit, 0x000d, uintptr(len(value)), uintptr(unsafe.Pointer(&value[0])))
+		if windows.UTF16ToString(value[:]) != fixtureValue(child, trial) {
+			return fmt.Errorf("unexpected value in test control %d after trial %d", child, trial)
+		}
+	}
+	return nil
+}
+
+func fixtureValue(child uintptr, trial int) string {
+	if child == 51 && trial >= 0 {
+		return fmt.Sprintf("Valencia %d", trial)
+	}
+	return "Unchanged"
+}
 
 // The parent test owns this window. The real WebView in the child process
 // must enumerate it by PID and HWND, capture it, resolve an accessible name
-// and show a Guide suggestion. No input is permitted. The default system
+// and show Guide suggestions. Only the hosted write test can then approve
+// edits to the Destination in this exact window. The default system
 // window procedure draws the controls, including for WM_PRINT.
 func newGuideWindow(t *testing.T) string {
 	t.Helper()
@@ -100,12 +140,16 @@ func newGuideWindow(t *testing.T) string {
 			t.Fatal(r.err)
 		}
 		t.Cleanup(func() {
+			trial := -1
+			if testFieldWrite() {
+				trial = 29
+			}
 			for id := uintptr(50); id <= 52; id++ {
 				edit, _, _ := ui.NewProc("GetDlgItem").Call(r.handle, id)
 				var buf [64]uint16
 				ui.NewProc("SendMessageW").Call(edit, 0x000d, uintptr(len(buf)), uintptr(unsafe.Pointer(&buf[0])))
-				if windows.UTF16ToString(buf[:]) != "Unchanged" {
-					t.Error("Guide modified a real control")
+				if windows.UTF16ToString(buf[:]) != fixtureValue(id, trial) {
+					t.Errorf("unexpected final state of test control %d", id)
 				}
 			}
 			ui.NewProc("PostMessageW").Call(r.handle, 0x8002, 0, 0)

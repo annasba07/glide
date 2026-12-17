@@ -92,5 +92,6 @@ jobs:
         run: go test -v -count=1 -timeout=5m -tags purego,production -run '^TestPracticeWebView$' ./cmd/glide-desktop
         env:
           GLIDE_TEST_WEBVIEW: '1'
+          GLIDE_TEST_WRITE: ${{ matrix.os == 'windows-latest' && '1' || '' }}
           GLIDE_TEST_STRIP: ${{ inputs.targets == 'Inspect displayed pixels' && runner.os == 'macOS' && '1' || '' }}
           GLIDE_PROFILE_RENDER: ${{ inputs.targets == 'Profile Intel Mac' && '1' || '' }}

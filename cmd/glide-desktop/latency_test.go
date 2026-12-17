@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +24,12 @@ import (
 )
 
 var benchmarkWindow func(*testing.T) string
+var readback func(string, int) error
+
+func testFieldWrite() bool {
+	return readback != nil && os.Getenv("GLIDE_TEST_WRITE") == "1" && os.Getenv("GITHUB_ACTIONS") == "true"
+}
+
 var watchStrip func(context.Context, func() *application.WebviewWindow) http.Handler
 
 // TestMain keeps the test app on the main OS thread, as required by Cocoa.
@@ -65,6 +72,12 @@ func runTestWindow() error {
 		defer cancel()
 		probe = watchStrip(ctx, func() *application.WebviewWindow { return window })
 	}
+	formID := os.Getenv("GLIDE_BENCH_WINDOW")
+	if testFieldWrite() {
+		if err := readback(formID, -1); err != nil {
+			return err
+		}
+	}
 	script := string(source) + `
 import {Events as TestEvents} from "/wails/runtime.js";
 (() => {
@@ -78,9 +91,23 @@ import {Events as TestEvents} from "/wails/runtime.js";
     document.getElementById("loading")?.textContent, document.getElementById("message")?.textContent];
   TestEvents.Emit("glide:progress", status());
   setInterval(() => TestEvents.Emit("glide:progress", status()), 10000);
-` + fmt.Sprintf("const pendingURL = %q, formID = %q, observeNative = %t;\n", pending.URL, os.Getenv("GLIDE_BENCH_WINDOW"), probe != nil) + string(test) + "\n})();"
+` + fmt.Sprintf("const pendingURL = %q, formID = %q, observeNative = %t, writeForm = %t;\n", pending.URL, formID, probe != nil, testFieldWrite()) + string(test) + "\n})();"
 	base := application.BundledAssetFileServer(assets)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if testFieldWrite() && r.URL.Path == "/test-readback" {
+			n, err := strconv.Atoi(r.URL.Query().Get("n"))
+			if err != nil || n < -1 || n >= 30 || readback(formID, n) != nil {
+				http.Error(w, "unexpected edit", http.StatusConflict)
+				return
+			}
+			// Bring the WebView back for the next decision. This takes
+			// place outside the measured interval, after independent checks.
+			window.Focus()
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Content-Type", "text/plain")
+			_, _ = w.Write([]byte("ok"))
+			return
+		}
 		if probe != nil && r.URL.Path == "/test-strip" {
 			probe.ServeHTTP(w, r)
 			return
@@ -174,7 +201,7 @@ func TestPracticeWebView(t *testing.T) {
 	if r.Error == "" && len(r.Samples) == 0 {
 		t.Fatalf("no measurements received: %s", output)
 	}
-	r.Check(t, "WebView", 30, formID != "")
+	r.Check(t, "WebView", 30, formID != "", testFieldWrite())
 	if watchStrip != nil && os.Getenv("GLIDE_TEST_STRIP") == "1" {
 		r.CheckDisplay(t, strip, 30)
 	}

@@ -23,7 +23,7 @@ type Report struct {
 
 // Check uses the nearest-rank percentile. Every sample, including each
 // window's first interaction, contributes to both the tail and miss count.
-func (r Report) Check(t *testing.T, label string, n int, form bool) {
+func (r Report) Check(t *testing.T, label string, n int, form, edit bool) {
 	t.Helper()
 	if len(r.Profiles) != 0 {
 		reportDrawCosts(t, r.Profiles)
@@ -34,7 +34,21 @@ func (r Report) Check(t *testing.T, label string, n int, form bool) {
 		names = append(names, "field")
 		want += n
 	}
-	if r.Error != "" || len(r.Samples) != want || n < 1 {
+	refreshes := 0
+	if edit {
+		names = append(names, "field-consent", "field-review", "field-apply")
+		want += 3 * n
+		for _, s := range r.Samples {
+			if s.Case == "field-refresh" {
+				refreshes++
+			}
+		}
+		if refreshes > 0 {
+			names = append(names, "field-refresh")
+			want += refreshes
+		}
+	}
+	if r.Error != "" || len(r.Samples) != want || n < 1 || refreshes > n {
 		t.Fatalf("%s measurement failed after %d samples: %s", label, len(r.Samples), r.Error)
 	}
 	if len(r.Idle) != 24 {
@@ -57,6 +71,8 @@ func (r Report) Check(t *testing.T, label string, n int, form bool) {
 		}
 		trials := n
 		switch name {
+		case "field-refresh":
+			trials = refreshes
 		case "review":
 			trials *= 3
 		case "consent", "planning", "cancel":
