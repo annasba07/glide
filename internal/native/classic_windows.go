@@ -20,41 +20,86 @@ var (
 	objectForWindow = windows.NewLazySystemDLL("oleacc.dll").NewProc("AccessibleObjectFromWindow")
 )
 
-// classicEdits recognizes flat Win32 forms containing only standard windowed
-// controls. Nested, layered, mixed-process or custom hierarchies stay on the
-// general UI Automation and compositor capture paths. No label or position
-// is inferred from the order of child windows.
+// Only known GDI window classes can use the form renderer. Windows Forms
+// registers names like WindowsForms10.EDIT.app.<runtime instance>. Match
+// the entire class prefix. The suffix, control order and captions are
+// never used to resolve names or grant permission to write.
+func formClass(name string) string {
+	name = strings.ToLower(name)
+	if family, ok := strings.CutPrefix(name, "windowsforms10."); ok {
+		kind, suffix, found := strings.Cut(family, ".app.")
+		if !found || suffix == "" {
+			return ""
+		}
+		if kind == "window.8" {
+			return "container"
+		}
+		name = kind
+	}
+	switch name {
+	case "edit", "button", "static":
+		return name
+	default:
+		return ""
+	}
+}
+
+// Bound the complete walk, including nested group boxes. One unknown,
+// cross-process or composited child routes the whole window through UIA.
+// Names, control roles, styles, accessibility state, geometry, ownership
+// and the current value are still checked for every actual edit.
 func (w *Window) classicEdits() []uintptr {
 	const child, next = 5, 2
-	ex, _, _ := windowStyle.Call(w.handle, ^uintptr(19)) // GWL_EXSTYLE
-	if ex&(0x80000|0x200000) != 0 {
+	simple := func(h uintptr) bool {
+		ex, _, _ := windowStyle.Call(h, ^uintptr(19)) // GWL_EXSTYLE
+		return ex&(0x80000|0x200000) == 0
+	}
+	if !simple(w.handle) {
 		return nil
 	}
-	h, _, _ := childWindow.Call(w.handle, child)
 	var edits []uintptr
-	for n := 0; h != 0; n++ {
-		if n >= 128 {
-			return nil
+	remaining := 128
+	var walk func(uintptr, int) bool
+	walk = func(h uintptr, depth int) bool {
+		for ; h != 0; h, _, _ = childWindow.Call(h, next) {
+			if depth > 8 || remaining == 0 || !simple(h) {
+				return false
+			}
+			remaining--
+			var pid uint32
+			if _, err := windows.GetWindowThreadProcessId(windows.HWND(h), &pid); err != nil || pid != w.pid {
+				return false
+			}
+			var buf [256]uint16
+			n, err := windows.GetClassName(windows.HWND(h), &buf[0], int32(len(buf)))
+			if err != nil || int(n) >= len(buf)-1 {
+				return false
+			}
+			kind := formClass(windows.UTF16ToString(buf[:]))
+			nested, _, _ := childWindow.Call(h, child)
+			switch kind {
+			case "edit":
+				if nested != 0 {
+					return false
+				}
+				edits = append(edits, h)
+			case "button", "container":
+				if nested != 0 && !walk(nested, depth+1) {
+					return false
+				}
+			case "static":
+				if nested != 0 {
+					return false
+				}
+			default:
+				return false
+			}
 		}
-		var buf [64]uint16
-		var pid uint32
-		if _, err := windows.GetWindowThreadProcessId(windows.HWND(h), &pid); err != nil || pid != w.pid {
-			return nil
-		}
-		if _, err := windows.GetClassName(windows.HWND(h), &buf[0], int32(len(buf))); err != nil {
-			return nil
-		}
-		if nested, _, _ := childWindow.Call(h, child); nested != 0 {
-			return nil
-		}
-		switch strings.ToLower(windows.UTF16ToString(buf[:])) {
-		case "edit":
-			edits = append(edits, h)
-		case "static", "button":
-		default:
-			return nil
-		}
-		h, _, _ = childWindow.Call(h, next)
+		return true
+	}
+	first, _, _ := childWindow.Call(w.handle, child)
+	if !walk(first, 1) {
+		return nil
 	}
 	return edits
 }

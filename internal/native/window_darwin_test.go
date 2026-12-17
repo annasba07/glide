@@ -3,6 +3,7 @@
 package native
 
 import (
+	"errors"
 	"image"
 	"math"
 	"strings"
@@ -98,5 +99,39 @@ func TestAXSelectionRanges(t *testing.T) {
 		if ok != tc.valid || ok && (start != tc.start || end != tc.start+tc.length) {
 			t.Errorf("selection %+v became %d..%d, valid %t", tc, start, end, ok)
 		}
+	}
+}
+
+// Use only negative test responses. No macOS permission dialog, foreign
+// process or event is needed to check these early exits. These bindings
+// are restored before any other test uses the native adapter.
+func TestApplePermissionRefusals(t *testing.T) {
+	if err := loadApple(); err != nil {
+		t.Fatal(err)
+	}
+	if err := loadAX(); err != nil {
+		t.Fatal(err)
+	}
+	screen, request, post, listen, ax := preflightScreen, requestScreen, preflightPost, preflightListen, trusted
+	defer func() {
+		preflightScreen, requestScreen, preflightPost, preflightListen, trusted = screen, request, post, listen, ax
+	}()
+	denied := func() bool { return false }
+	preflightScreen, preflightPost, preflightListen, trusted = denied, denied, denied, denied
+	prompts := 0
+	requestScreen = func() bool { prompts++; return false }
+	if list, err := Windows(t.Context()); err == nil || len(list) != 0 || prompts != 1 || !strings.Contains(err.Error(), "Recording") {
+		t.Fatal("expected screen access refusal", err)
+	}
+	if err := inputReady(); err == nil || !strings.Contains(err.Error(), "Accessibility") {
+		t.Fatal("expected Accessibility refusal", err)
+	}
+	preflightPost = func() bool { return true }
+	if err := inputReady(); err == nil || !strings.Contains(err.Error(), "Input Monitoring") {
+		t.Fatal("expected emergency stop refusal", err)
+	}
+	var w Window
+	if _, err := w.inspect(t.Context(), image.Rectangle{}, "Search", nil, nil); !errors.Is(err, agent.ErrAccessibilityUnavailable) {
+		t.Fatal("expected early Accessibility refusal", err)
 	}
 }

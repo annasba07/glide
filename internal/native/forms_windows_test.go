@@ -15,6 +15,7 @@ import (
 	"unsafe"
 
 	"glide/internal/agent"
+	"glide/internal/wincom"
 	"golang.org/x/sys/windows"
 )
 
@@ -62,9 +63,7 @@ func TestNestedWindowsForms(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer w.Close()
-	if len(w.classicEdits()) != 0 {
-		t.Fatal("nested controls must use UI Automation")
-	}
+	t.Logf("Nested standard edits n=%d", len(w.classicEdits()))
 	read := func(handle uintptr) string {
 		if !owned(handle) {
 			t.Fatal("control changed owners")
@@ -86,9 +85,29 @@ func TestNestedWindowsForms(t *testing.T) {
 		}
 	}
 	labels := []string{"Region", "Destination", "Hotel"}
-	if _, err := w.Fields(ctx, f, labels); err != nil {
-		t.Fatal("nested UIA field lookup", err)
+	compare := func() {
+		t.Helper()
+		fields, err := w.Fields(ctx, f, labels)
+		if err != nil {
+			t.Fatal("nested field lookup", err)
+		}
+		q, err := newFieldQuery(labels)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := w.withUIA(ctx, func(api *wincom.Object) error {
+			_, err := w.inspectUIA(ctx, api, f.Screen, "", nil, q)
+			return err
+		}); err != nil {
+			t.Fatal("nested UIA check", err)
+		}
+		for i, v := range fields {
+			if v.Bounds != q.fields[i].Bounds || v.Digest != q.fields[i].Digest {
+				t.Fatal("native and UIA field readback differ", i)
+			}
+		}
 	}
+	compare()
 	run := func(mode agent.Mode, i int) (agent.Result, time.Duration) {
 		task := fmt.Sprintf(`fill "Region" with "North %d" then fill "Destination" with "Initial" then fill "Hotel" with "Café %d"`, i, i)
 		var interval time.Duration
@@ -149,6 +168,23 @@ func TestNestedWindowsForms(t *testing.T) {
 		durations = append(durations, d)
 	}
 	t.Logf("Nested mean pair total=%d capture=%d dispatch=%d verify=%d plan=%d ms, all captures=%d refreshes=%d", totals.ElapsedMS/20, totals.CaptureMS/20, totals.DispatchMS/20, totals.VerifyMS/20, totals.PlanMS/20, totals.Captures, totals.Refreshes)
+	compare()
 	slices.Sort(durations)
 	t.Logf("Nested Windows Forms pairs n=%d slowest decision per pair p50=%s p95=%s max=%s (engine only)", len(durations), durations[9], durations[18], durations[19])
+}
+
+func TestFormClass(t *testing.T) {
+	for name, want := range map[string]string{
+		"Edit": "edit", "button": "button", "STATIC": "static",
+		"WindowsForms10.EDIT.app.0.abc":     "edit",
+		"WindowsForms10.Window.8.app.0.xyz": "container",
+		"WindowsForms10.BUTTON.app.0.foo":   "button",
+		"WindowsForms10.RichEdit.app.0.foo": "",
+		"WindowsForms10.EDIT.app.":          "", "Other.EDIT.app.foo": "", "customEdit": "",
+		"Edit.app.0.abc": "", "WindowsForms10.window.8": "", "container": "",
+	} {
+		if got := formClass(name); got != want {
+			t.Errorf("%q matched %q, want %q", name, got, want)
+		}
+	}
 }

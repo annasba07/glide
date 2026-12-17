@@ -157,6 +157,7 @@ func (r *run) runFields(res *Result) error {
 			return err
 		}
 		if err := r.observe(a, false); err != nil {
+			r.notify("interrupted", nil)
 			return err
 		}
 		res.Stats.Verified++

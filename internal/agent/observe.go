@@ -30,7 +30,7 @@ func (r *run) observe(a Action, last bool) error {
 	s, ok := r.target.(SynchronousTarget)
 	immediate := ok && s.Synchronous() || a.Op == "wait"
 	start := time.Now()
-	if p != nil && r.fields == nil {
+	if p != nil {
 		r.notify("verifying", &a)
 	}
 	// A responsive app can finish within one refresh. Plain, unverified
@@ -51,11 +51,6 @@ func (r *run) observe(a Action, last bool) error {
 			}
 		}
 		f, err := r.capture(prev)
-		if i == 0 && r.fields != nil {
-			// A field edit reads its values after the initial capture.
-			// The desktop can restore review focus at this boundary.
-			r.notify("verifying", &a)
-		}
 		if err != nil {
 			return err
 		}

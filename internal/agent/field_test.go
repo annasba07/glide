@@ -290,3 +290,63 @@ func TestFillGrammar(t *testing.T) {
 		t.Fatal("field data serialized")
 	}
 }
+
+type alternateForm struct {
+	fake
+	view  FieldTarget
+	err   error
+	opens int
+}
+
+func (d *alternateForm) FieldView(ctx context.Context) (FieldTarget, error) {
+	d.opens++
+	return d.view, d.err
+}
+
+func TestFieldViewScope(t *testing.T) {
+	const task = `fill "City" with "Kyoto"`
+	v := newForm()
+	d := &alternateForm{view: v}
+	r, err := Run(t.Context(), d, nil, task, Options{Mode: Review}, Hooks{Confirm: yes})
+	if err != nil || r.Stats.Verified != 1 || d.opens != 1 || d.captures != 0 || v.captures != 3 || len(v.writes) != 1 {
+		t.Fatal("wrong field target", r, err, d.opens, d.captures, v.captures)
+	}
+	r, err = Run(t.Context(), d, nil, "scroll down", Options{Mode: Guide}, Hooks{})
+	if err != nil || r.State != "suggested" || d.captures != 1 || d.opens != 1 || v.captures != 3 {
+		t.Fatal("coordinate action reused the field view", r, err)
+	}
+	for _, want := range []error{ErrStale, ErrField} {
+		d := &alternateForm{}
+		if want == ErrStale {
+			d.err = want
+		}
+		_, err := Run(t.Context(), d, nil, task, Options{Mode: Review}, Hooks{Confirm: yes})
+		if !errors.Is(err, want) || d.captures != 0 || d.opens != 1 {
+			t.Fatal("changed view fell back to the original window", err)
+		}
+	}
+}
+
+type unavailableAfterWrite struct{ *form }
+
+func (d *unavailableAfterWrite) Capture(ctx context.Context, edge int) (*Frame, error) {
+	if len(d.writes) != 0 {
+		return nil, ErrStale
+	}
+	return d.form.Capture(ctx, edge)
+}
+
+func TestFieldVerificationBoundaryOnCaptureError(t *testing.T) {
+	d := &unavailableAfterWrite{newForm()}
+	var stages []string
+	r, err := Run(t.Context(), d, nil, `fill "Name" with "Ada"`, Options{Mode: Review}, Hooks{
+		Confirm: yes, Notify: func(e Event) {
+			if e.Stats.Applied != 0 {
+				stages = append(stages, e.Stage)
+			}
+		},
+	})
+	if !errors.Is(err, ErrStale) || r.Stats.Verified != 0 || len(d.writes) != 1 || strings.Join(stages, ",") != "applied,verifying,interrupted" {
+		t.Fatal("missing focus restoration or extra write", stages, err, r)
+	}
+}
