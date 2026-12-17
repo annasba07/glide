@@ -101,21 +101,13 @@ function sizeFrame() {
   if ($("lightbox").open) fit($("largeFrame"), $("lightbox").clientWidth - 40, $("lightbox").clientHeight - 40);
 }
 new ResizeObserver(sizeFrame).observe($("canvas"));
-let imageRevision = 0, displayedRevision = -1;
+let imageRevision = 0, reviewImage = null;
 let previewID = "", previewSrc = "";
 function visiblePreview() {
   return !$("frame").hidden && image.complete && image.naturalWidth &&
     image.getAttribute("src") === previewSrc ? previewID : "";
 }
-image.onload = () => {
-  const revision = imageRevision;
-  sizeFrame();
-  // A preview which is already on screen does not need a second
-  // presentation delay on every approval for the same image.
-  afterPaint().then(() => {
-    if (revision === imageRevision && image.naturalWidth) displayedRevision = revision;
-  });
-};
+image.onload = sizeFrame;
 window.addEventListener("resize", sizeFrame);
 function magnify() {
   const large = $("largeFrame");
@@ -401,32 +393,37 @@ function step(msg, wait) {
 
 // A label or model lookup may have sent the image in an earlier event.
 // Never allow a user to approve against an older or undecoded preview.
+function matchesPreview(preview) {
+  return preview && preview.challenge === pending && preview.frame === lastImage &&
+    preview.revision === imageRevision && visiblePreview() === preview.id;
+}
 async function enableApproval(e) {
   const active = () => current?.id === e.id && pending === e.challenge;
-  const revision = imageRevision;
+  const preview = {challenge:e.challenge, frame:e.frameSequence, revision:imageRevision, id:previewID};
+  reviewImage = null;
   try {
-    if (!e.frameSequence || lastImage !== e.frameSequence) throw Error();
+    if (!preview.frame || !preview.id || lastImage !== preview.frame) throw Error();
     await image.decode();
+    // Firefox can resolve decode() just before the new image becomes
+    // current. Wait only while this exact review is still pending.
+    while (active() && !image.complete) await new Promise(requestAnimationFrame);
     if (!active()) return;
-    if (lastImage !== e.frameSequence || revision !== imageRevision || !image.naturalWidth) throw Error();
-    const ready = () => {
-      if (!active() || lastImage !== e.frameSequence || revision !== imageRevision) return;
-      $("approve").disabled = false;
-      $("approval").scrollIntoView({block:"nearest"});
-      const t = current.timing;
-      const review = afterPaint();
-      t.review ??= review;
-      if (t.decision) {
-        // Close this measurement before the user starts thinking about
-        // the new decision. A replacement preview is a separate review.
-        t.intervals.push({start:t.decision.start, end:review});
-        t.decision = null;
-      }
-    };
-    if (displayedRevision === revision) ready();
-    else {
-      sizeFrame();
-      requestAnimationFrame(ready);
+    if (!matchesPreview(preview)) throw Error();
+    // Publish the decoded preview and its enabled approval in the same
+    // rendering opportunity. No partial view can be approved during decode.
+    sizeFrame();
+    reviewImage = preview;
+    $("approval").hidden = false;
+    $("approve").disabled = false;
+    $("approval").scrollIntoView({block:"nearest"});
+    const t = current.timing;
+    const review = afterPaint();
+    t.review ??= review;
+    if (t.decision) {
+      // Close this measurement before the user starts thinking about
+      // the new decision. A replacement preview is a separate review.
+      t.intervals.push({start:t.decision.start, end:review});
+      t.decision = null;
     }
   } catch {
     if (active()) {
@@ -470,7 +467,7 @@ function applyUpdate(e) {
       marker(e.action);
       step("");
       review(e);
-      $("approval").hidden = false;
+      $("approval").hidden = true;
       $("approve").disabled = true;
       $("decline").disabled = false;
       enableApproval(e);
@@ -495,6 +492,11 @@ on("update", applyUpdate);
 
 async function decide(allow, event) {
   if (!pending || !current || (allow && $("approve").disabled)) return;
+  if (allow && !matchesPreview(reviewImage)) {
+    report("The preview changed. Refresh and try again.");
+    allow = false;
+  }
+  reviewImage = null;
   const challenge = pending;
   const run = current;
   run.timing.decision = {name:allow ? "Last approval" : "Decline", start:inputTime(event)};
@@ -508,8 +510,16 @@ async function decide(allow, event) {
     if (!await call("Decide", run.id, challenge, allow) && current === run) report("This action expired. Run the task again.");
   } catch (e) { report(errorText(e)); }
 }
-// A double-click on the plan must not also approve its first action.
-$("approve").onclick = e => { if (e.detail <= 1) decide(true, e); };
+// Never carry a press or double-click from one decision to another.
+// Keyboard and assistive activations have a zero click count.
+let pressedChallenge = null;
+$("approve").onpointerdown = () => { pressedChallenge = pending; };
+$("approve").onpointercancel = () => { pressedChallenge = null; };
+$("approve").onclick = e => {
+  const fresh = !e.detail || (e.detail === 1 && pressedChallenge === pending);
+  pressedChallenge = null;
+  if (fresh) decide(true, e);
+};
 $("approve").onkeydown = e => {
   if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
 };

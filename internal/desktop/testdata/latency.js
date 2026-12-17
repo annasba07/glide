@@ -153,6 +153,27 @@ async function run() {
       stats.open = false;
     };
     await checkTimingLabels("Run to first review", "Stop to result");
+    // Hold the real image decode, then remove the preview between
+    // review and approval. Neither state may authorize a practice input.
+    await prepare("review");
+    const screen = $("screen");
+    const decode = screen.decode.bind(screen);
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    screen.decode = async () => { await held; await decode(); };
+    $("run").click();
+    await until(() => $("heading").textContent === "Your approval", "held approval");
+    await nextPaint();
+    if (!$("approve").disabled || !$("approval").hidden) throw Error("Review enabled before decode");
+    $("approve").click();
+    delete screen.decode;
+    release();
+    await until(() => !$("approval").hidden && !$("approve").disabled, "decoded review");
+    screen.removeAttribute("src");
+    $("approve").click();
+    await until(() => !$("task").disabled, "invalidated review");
+    if ($("heading").textContent !== "Stopped" || $("steps").children.length)
+      throw Error("Input authorized without its matching preview");
     // Inspect the separate measurements between a plan, its three
     // individual approvals and the result. Keep human waits out of them.
     await prepare("three");
