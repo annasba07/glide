@@ -198,7 +198,7 @@ func include(name string, source bool) bool {
 		return false
 	}
 	switch name {
-	case "go.mod", "go.sum", ".gitignore", ".gitattributes", ".github/workflows/ci.yml", "tools/compare.py", "tools/voice.test.mjs", "tools/libreoffice/Glide.py", "tools/verify/Dockerfile", "tools/verify/calc.py", "tools/verify/pixels.py", "tools/verify/run.sh":
+	case "internal/native/testdata/itinerary.ps1", "go.mod", "go.sum", ".gitignore", ".gitattributes", ".github/workflows/ci.yml", "tools/compare.py", "tools/voice.test.mjs", "tools/libreoffice/Glide.py", "tools/verify/Dockerfile", "tools/verify/calc.py", "tools/verify/pixels.py", "tools/verify/run.sh":
 		return true
 	}
 	under, _, _ := strings.Cut(name, "/")

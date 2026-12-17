@@ -20,7 +20,14 @@ var assets embed.FS
 // Keep focus restoration on the same event path in the installed app and
 // the disposable end-to-end test. Confirmation must be available after an edit.
 func publishUpdate(app *application.App, window *application.WebviewWindow, u desktop.Update) {
-	if !u.Practice && (u.Stage == "applied" || u.Stage == "approval") {
+	returnAt := "applied"
+	if runtime.GOOS == "windows" && u.Source == "field" {
+		// Take the first post-edit image while the form is still in front.
+		// Covering it with WebView2 during PrintWindow can cause a series
+		// of incomplete draws. Restore the panel even on a capture error.
+		returnAt = "verifying"
+	}
+	if !u.Practice && (u.Stage == returnAt || u.Stage == "approval") {
 		focusReview(window)
 	}
 	app.Event.Emit("glide:update", u)
