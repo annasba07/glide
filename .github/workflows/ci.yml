@@ -13,6 +13,7 @@ on:
           - Linux and both Windows builds
           - Apple Silicon
           - Inspect displayed pixels
+          - Inspect Windows pixels
           - Profile Intel Mac
 
 permissions:
@@ -27,6 +28,7 @@ jobs:
           ${{ fromJSON(inputs.targets == 'Profile Intel Mac' && '["macos-26-intel"]'
             || inputs.targets == 'Linux and both Windows builds' && '["ubuntu-latest","windows-latest","windows-11-arm"]'
             || inputs.targets == 'Apple Silicon' && '["macos-15"]'
+            || inputs.targets == 'Inspect Windows pixels' && '["windows-latest"]'
             || (inputs.targets == 'Windows x64 and Intel Mac' || inputs.targets == 'Inspect displayed pixels')
             && '["windows-latest","macos-15-intel"]'
             || inputs.targets == 'Windows ARM64 and Intel Mac'
@@ -97,5 +99,5 @@ jobs:
         env:
           GLIDE_TEST_WEBVIEW: '1'
           GLIDE_TEST_WRITE: ${{ matrix.os == 'windows-latest' && '1' || '' }}
-          GLIDE_TEST_STRIP: ${{ inputs.targets == 'Inspect displayed pixels' && runner.os == 'macOS' && '1' || '' }}
+          GLIDE_TEST_STRIP: ${{ (inputs.targets == 'Inspect displayed pixels' && runner.os == 'macOS' || inputs.targets == 'Inspect Windows pixels') && '1' || '' }}
           GLIDE_PROFILE_RENDER: ${{ inputs.targets == 'Profile Intel Mac' && '1' || '' }}

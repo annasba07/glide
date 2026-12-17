@@ -46,17 +46,17 @@ func TestFeedbackLatency(t *testing.T) {
 		w.Header().Set("Content-Type", "text/html")
 		_, _ = w.Write(html)
 	})
+	observed := make(chan []uitest.Strip, 1)
 	if probe {
-		// The observer runs outside Firefox on the private Xvfb display.
-		// Supply only the three integer coordinates of the test pattern.
-		mux.HandleFunc("POST /probe", func(w http.ResponseWriter, r *http.Request) {
-			var pt [3]int
-			if r.Header.Get("X-Practice") != "1" || json.NewDecoder(io.LimitReader(r.Body, 100)).Decode(&pt) != nil {
-				http.Error(w, "invalid probe", 400)
-				return
+		ctx, stop := context.WithCancel(t.Context())
+		defer stop()
+		mux.Handle("/test-strip", uitest.Observe(ctx, sampleX11, func(frames []uitest.Strip, err error) {
+			if err != nil {
+				fmt.Println("Strip error:", err)
+				frames = nil
 			}
-			fmt.Printf("GLIDE_PROBE %d %d %d\n", pt[0], pt[1], pt[2])
-		})
+			observed <- frames
+		}))
 	}
 	mux.HandleFunc("GET /latency.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript")
@@ -111,7 +111,51 @@ func TestFeedbackLatency(t *testing.T) {
 		}
 	}
 	data.Check(t, "Firefox", n, false, false)
-	if testing.Verbose() && (probe || strings.EqualFold(os.Getenv("GLIDE_RAW_TIMINGS"), "1")) {
+	if probe {
+		select {
+		case frames := <-observed:
+			data.CheckDisplay(t, frames, n)
+		case <-time.After(3 * time.Second):
+			t.Fatal("X11 observer did not finish")
+		}
+	}
+	if testing.Verbose() && strings.EqualFold(os.Getenv("GLIDE_RAW_TIMINGS"), "1") {
 		_ = json.NewEncoder(os.Stdout).Encode(data.Samples)
+	}
+}
+
+// The reader is a separate process on the test container's private display.
+// Only four channel means and the start and end of each sample are retained.
+func sampleX11(ctx context.Context, x, y, step, _ int, seen chan<- uitest.Strip) ([]uitest.Strip, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	p := exec.CommandContext(ctx, "python3", "-u", "../../tools/verify/pixels.py",
+		strconv.Itoa(x), strconv.Itoa(y), strconv.Itoa(step))
+	p.Stderr = os.Stderr
+	out, err := p.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := p.Start(); err != nil {
+		return nil, err
+	}
+	dec := json.NewDecoder(out)
+	var frames []uitest.Strip
+	for {
+		var s uitest.Strip
+		if err := dec.Decode(&s); err != nil {
+			stopped := ctx.Err() != nil
+			cancel()
+			_ = p.Wait()
+			if stopped {
+				return frames, nil
+			}
+			return nil, err
+		}
+		frames = append(frames, s)
+		select {
+		case seen <- s:
+		default:
+		}
 	}
 }

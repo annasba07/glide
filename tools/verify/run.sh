@@ -42,5 +42,5 @@ tar cf - cmd/glide-desktop/ui/{app.js,bridge.js,icons.svg,index.html,recorder.js
     for n in {1..100}; do xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id" && break; sleep .05; done
     python3 -u tools/verify/calc.py
     cd internal/desktop
-    python3 -u ../../tools/verify/pixels.py
+    ../../latency -test.v -test.run "^TestFeedbackLatency$" -test.timeout 5m
   '

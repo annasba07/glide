@@ -177,10 +177,8 @@ func TestPracticeWebView(t *testing.T) {
 		formID = benchmarkWindow(t)
 	}
 	proc.Env = append(proc.Env, "GLIDE_BENCH_WINDOW="+formID)
-	output, err := proc.CombinedOutput()
-	if err != nil {
-		t.Fatalf("test webview failed: %v %s", err, output)
-	}
+	output, runErr := proc.CombinedOutput()
+	var err error
 	var r uitest.Report
 	var strip []uitest.Strip
 	for line := range strings.Lines(string(output)) {
@@ -189,7 +187,7 @@ func TestPracticeWebView(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if strings.Contains(line, "Strip error:") {
+		if strings.Contains(line, "Strip error:") || strings.Contains(line, "First practice strip") {
 			t.Log(line)
 		}
 		if _, data, ok := strings.Cut(line, "GLIDE_TIMINGS "); ok {
@@ -199,10 +197,13 @@ func TestPracticeWebView(t *testing.T) {
 		}
 	}
 	if r.Error == "" && len(r.Samples) == 0 {
-		t.Fatalf("no measurements received: %s", output)
+		t.Fatalf("no measurements received: %v %s", runErr, output)
 	}
-	r.Check(t, "WebView", 30, formID != "", testFieldWrite())
+	if runErr != nil {
+		t.Errorf("test webview failed: %v", runErr)
+	}
 	if watchStrip != nil && os.Getenv("GLIDE_TEST_STRIP") == "1" {
 		r.CheckDisplay(t, strip, 30)
 	}
+	r.Check(t, "WebView", 30, formID != "", testFieldWrite())
 }

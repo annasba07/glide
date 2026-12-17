@@ -6,14 +6,19 @@ import (
 )
 
 // Strip retains only the capture interval (Unix microseconds) and the
-// mean red channel at three checkboxes in the synthetic sample image.
+// mean red channel at four checkboxes in the synthetic sample image.
 type Strip struct {
 	Start, End int64
-	Red        [3]uint8
+	Red        [4]uint8
 }
 
 func (f Strip) Shows(target string) bool {
-	a, b, c := f.Red[0], f.Red[1], f.Red[2]
+	// Travel adapter is always checked. An all-white, all-black or
+	// otherwise missing window cannot serve as a baseline or result.
+	if f.Red[2] < 15 || f.Red[2] >= 150 || min(f.Red[0], f.Red[1], f.Red[3]) < 15 {
+		return false
+	}
+	a, b, c := f.Red[0], f.Red[1], f.Red[3]
 	switch target {
 	case "before":
 		return min(a, b, c) > 195

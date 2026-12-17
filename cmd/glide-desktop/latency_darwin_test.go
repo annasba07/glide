@@ -4,14 +4,10 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"runtime"
-	"strconv"
-	"sync"
 	"time"
 	"unsafe"
 
@@ -23,67 +19,15 @@ import (
 
 func init() { watchStrip = stripHandler }
 
-// This optional diagnostic is confined to the synthetic test window
-// owned by this process. No screen or other application is sampled.
-func stripHandler(parent context.Context, window func() *application.WebviewWindow) http.Handler {
-	ctx, stop := context.WithCancel(parent)
-	var once sync.Once
-	seen := make(chan uitest.Strip)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		w.Header().Set("Cache-Control", "no-store")
-		if q.Has("stop") {
-			stop()
-		} else if target := q.Get("target"); target != "" {
-			// Prevent resets from overtaking the observation of a slow
-			// update. The timing uses the first matching sample collected
-			// since the click, including samples before this request.
-			requested := time.Now().UnixMicro()
-			wait, cancel := context.WithTimeout(ctx, 2*time.Second)
-			defer cancel()
-			for {
-				select {
-				case <-wait.Done():
-					http.Error(w, "no matching pixels for "+target, http.StatusRequestTimeout)
-					return
-				case f := <-seen:
-					if f.Start >= requested && f.Shows(target) {
-						w.Header().Set("Content-Type", "text/plain")
-						stamp := f.End
-						if target == "before" {
-							stamp = f.Start
-						}
-						_, _ = fmt.Fprint(w, stamp)
-						return
-					}
-				}
-			}
-		} else {
-			once.Do(func() {
-				get := func(key string) int { n, _ := strconv.Atoi(q.Get(key)); return n }
-				x, y, step, height := get("x"), get("y"), get("step"), get("height")
-				go func() {
-					id := application.InvokeSyncWithResult(func() uint32 {
-						win := objc.ID(uintptr(window().NativeWindow()))
-						return uint32(win.Send(objc.RegisterName("windowNumber")))
-					})
-					data, err := sampleStrip(ctx, id, x, y, step, height, seen)
-					if err != nil {
-						fmt.Println("Strip error:", err)
-					}
-					b, _ := json.Marshal(data)
-					fmt.Printf("GLIDE_STRIP %s\n", b)
-				}()
-			})
-		}
-		w.Header().Set("Content-Type", "text/plain")
-		_, _ = w.Write([]byte("ok"))
-	})
+func testWindowID(window *application.WebviewWindow) uintptr {
+	win := objc.ID(uintptr(window.NativeWindow()))
+	return uintptr(win.Send(objc.RegisterName("windowNumber")))
 }
 
 type stripRect struct{ X, Y, W, H float64 }
 
-func sampleStrip(ctx context.Context, id uint32, x, y, step, height int, seen chan<- uitest.Strip) ([]uitest.Strip, error) {
+func sampleStrip(ctx context.Context, number uintptr, x, y, step, height int, seen chan<- uitest.Strip) ([]uitest.Strip, error) {
+	id := uint32(number)
 	if id == 0 || x < 4 || y < 4 || step < 8 || height < 100 || height > 4096 || step > 512 {
 		return nil, errors.New("invalid test window")
 	}
@@ -167,12 +111,12 @@ func sampleStrip(ctx context.Context, id uint32, x, y, step, height int, seen ch
 		draw(dc, dest, img)
 		release(img)
 		s.End = time.Now().UnixMicro()
-		for j, row := range [...]int{0, 1, 3} {
+		for row := range s.Red {
 			at, sum := row*step*7*4, 0
 			for k := range 49 {
 				sum += int(pix[at+k*4])
 			}
-			s.Red[j] = uint8(sum / 49)
+			s.Red[row] = uint8(sum / 49)
 		}
 		samples = append(samples, s)
 		select {

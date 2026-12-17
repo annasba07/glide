@@ -36,8 +36,9 @@ async function prepare(name) {
 const nativeProbe = typeof observeNative === "boolean" && observeNative;
 const probe = nativeProbe || (typeof observePixels === "boolean" && observePixels);
 let announced = false;
+const readStrip = query => fetch("/test-strip?" + query, {headers:{"X-Practice":"1"}});
 async function waitForStrip(target) {
-  const response = await fetch("/test-strip?target=" + target + "&stamp=" + Date.now());
+  const response = await readStrip("target=" + target + "&stamp=" + Date.now());
   const stamp = Number(await response.text());
   if (!response.ok || !Number.isSafeInteger(stamp) || stamp <= 0) throw Error("No matching pixels for " + target);
   return stamp;
@@ -52,16 +53,16 @@ async function tap(name, button, original) {
       window.mozInnerScreenY + r.top + r.height * 363 / 720, r.height * 94 / 720];
     const query = new URLSearchParams({x:Math.round(r.left + r.width * 77 / 1200),
       y:Math.round(r.top + r.height * 363 / 720), step:Math.round(coords[2]), height:innerHeight});
-    const response = nativeProbe ? await fetch("/test-strip?" + query) :
-      await fetch("/probe", {method:"POST", headers:{"X-Practice":"1"},
-        body:JSON.stringify(coords.map(v => Math.round(v * scale)))});
+    if (!nativeProbe) {
+      ["x", "y", "step"].forEach((key, i) => query.set(key, Math.round(coords[i] * scale)));
+    }
+    const response = await readStrip(query);
     if (!response.ok) throw Error("Pixel observer unavailable");
     announced = true;
   }
   // Keep the unchecked and checked states visible to the independent
   // observer. These pauses are outside the start/end of each interaction.
-  const from = sample && nativeProbe ? await waitForStrip("before") : 0;
-  if (sample && !nativeProbe) await nextPaint();
+  const from = sample ? await waitForStrip("before") : 0;
   const epoch = sample ? Date.now() : 0;
   const heading = $("heading").textContent;
   const start = performance.now();
@@ -85,8 +86,7 @@ async function tap(name, button, original) {
   }
   await $("screen").decode();
   const paint = await nextPaint();
-  const through = sample && nativeProbe ? await waitForStrip(name) : 0;
-  if (sample && !nativeProbe) await new Promise(resolve => setTimeout(resolve, 80));
+  const through = sample ? await waitForStrip(name) : 0;
   return {case:name, from, epoch, through, feedback:(await response) - start, result:result - start, paint:paint - start};
 }
 function chooseMode(name) {
@@ -129,7 +129,7 @@ async function run() {
         samples.push(await tap(name, "run", await prepare(name)));
       }
     }
-    if (nativeProbe) await fetch("/test-strip?stop=1");
+    if (probe) await readStrip("stop=1");
     chooseMode("Review");
     // Measure each user decision separately. No human think time or
     // extra delays are charged to the app. Use a fresh list every time.
