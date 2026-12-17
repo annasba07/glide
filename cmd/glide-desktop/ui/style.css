@@ -14,8 +14,8 @@ header { display:flex; align-items:center; height:66px; flex:none; gap:8px; padd
 .brand img { width:30px; height:30px; -webkit-user-drag:none; }
 .spacer { flex:1; }
 button,textarea,input,select { font:inherit; color:inherit; outline:none; --wails-draggable:no-drag; }
-button { display:inline-flex; align-items:center; justify-content:center; flex:none; gap:8px; border:none; border-radius:10px; background:none; padding:8px 11px; font-weight:550; cursor:pointer; line-height:20px; transition:background .14s,color .14s,box-shadow .14s; }
-button:hover { background:#eaeef6; }
+button { display:inline-flex; align-items:center; justify-content:center; flex:none; gap:8px; border:none; border-radius:10px; background:none; padding:8px 11px; font-weight:550; cursor:pointer; line-height:20px; }
+button:hover:where(:enabled) { background:#eaeef6; transition:background-color .12s,color .12s; }
 button:focus-visible,summary:focus-visible { outline:3px solid #6d87f9; outline-offset:2px; }
 button:disabled { opacity:.52; cursor:default; }
 svg { width:18px; height:18px; flex:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fill:none; vertical-align:middle; }
@@ -30,7 +30,7 @@ svg { width:18px; height:18px; flex:none; stroke:currentColor; stroke-width:1.75
 #winButtons svg { width:14px; height:16px; stroke-width:1.65; }
 #close:hover { color:white; background:#d43848; }
 main { flex:1; display:grid; grid-template-columns:minmax(0,1.52fr) minmax(344px,1fr); gap:clamp(24px,3vw,44px); padding:0 clamp(24px,3vw,44px) 21px 21px; min-height:0; }
-#stage { position:relative; overflow:hidden; display:flex; flex-direction:column; border-radius:21px; background:#d5e1ff url("sky.svg") center/cover; box-shadow:inset 0 0 0 1px #2839830a; }
+#stage { contain:layout paint; position:relative; overflow:hidden; display:flex; flex-direction:column; border-radius:21px; background:#d5e1ff url("sky.svg") center/cover; box-shadow:inset 0 0 0 1px #2839830a; }
 #stage.real { background:#e6eaf4; }
 .stagebar,.stagefoot { display:flex; padding:18px; height:72px; align-items:center; gap:8px; }
 .glass { background:#ffffffd9; color:#2a3855; border:1px solid #ffffff90; box-shadow:0 2px 5px #2937650a,0 1px 1px #29376510; border-radius:11px; font-size:13px; }
@@ -50,7 +50,7 @@ button.glass:hover { background:#fff; }
 .marker { position:absolute; width:27px; height:27px; transform:translate(-50%,-50%); border:2px solid white; border-radius:50%; box-shadow:0 0 0 2px var(--blue),0 0 0 8px #405bec30; background:#405bec59; pointer-events:none; }
 .marker:after { content:""; position:absolute; inset:7px; border:2px solid white; background:var(--blue); border-radius:50%; }
 .marker.end { border-style:dashed; }
-#panel { padding:clamp(15px,4vh,42px) 0 4px; display:flex; flex-direction:column; gap:20px; overflow:auto; min-width:0; scrollbar-width:thin; }
+#panel { contain:layout paint; padding:clamp(15px,4vh,42px) 0 4px; display:flex; flex-direction:column; gap:20px; overflow:auto; min-width:0; scrollbar-width:thin; }
 .title,.dialogTitle,.tools,.buttons,.inline { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 h1,h2,h3,p,ol { margin:0; }
 h1 { letter-spacing:-1.12px; font-size:clamp(26px,2.8vw,34px); font-weight:670; line-height:1.2; }
@@ -58,7 +58,7 @@ h2 { color:#626e84; font-size:13px; letter-spacing:.1px; font-weight:580; }
 h3 { letter-spacing:-.55px; font-size:21px; font-weight:650; }
 p { color:var(--muted); }
 #hint { margin-top:9px; font-size:14.5px; max-width:380px; line-height:1.52; }
-#composer { border-radius:18px; background:#fff; border:1px solid #d8dfea; box-shadow:0 3px 7px #2d366508,0 1px 1px #181e3705; padding:14px 13px 12px; transition:border-color .15s,box-shadow .15s; }
+#composer { border-radius:18px; background:#fff; border:1px solid #d8dfea; box-shadow:0 3px 7px #2d366508,0 1px 1px #181e3705; padding:14px 13px 12px; }
 #composer:focus-within { border-color:#8497f6; box-shadow:0 0 0 3px #405bec0e; }
 textarea { display:block; width:100%; padding:2px 4px; border:none; background:none; resize:none; line-height:1.45; font-size:16px; user-select:text; -webkit-user-select:text; }
 textarea::placeholder,input::placeholder { color:#838b9d; }

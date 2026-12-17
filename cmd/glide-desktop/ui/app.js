@@ -41,10 +41,11 @@ function updateControls() {
   $("task").hidden = !!voice && !voice.sending;
   $("recording").hidden = !$("task").hidden;
   mic.disabled = busy || (!!voice && (!voice.read || voice.sending));
+  const voiceChanged = mic.classList.contains("active") !== !!voice;
   mic.classList.toggle("active", !!voice);
   mic.title = voice ? "Finish recording" : "Record a voice request";
   mic.setAttribute("aria-label", mic.title);
-  mic.replaceChildren(icon(voice ? "stop" : "mic"));
+  if (voiceChanged) mic.replaceChildren(icon(voice ? "stop" : "mic"));
   $("zoom").disabled = $("frame").hidden;
   $("clear").hidden = $("activity").hidden || !!current;
 }
@@ -131,7 +132,10 @@ function marker(action) {
 }
 function showFrame(frame) {
   if (!frame?.jpeg) return;
-  image.src = "data:image/jpeg;base64," + frame.jpeg;
+  const src = "data:image/jpeg;base64," + frame.jpeg;
+  // An identical, already decoded preview is common just before approval.
+  // Assigning src again invalidates layout and schedules a new decode.
+  if (image.getAttribute("src") !== src || !image.naturalWidth) image.src = src;
   image.alt = target.title + " preview";
   $("loading").hidden = true;
   $("frame").hidden = false;
@@ -341,7 +345,9 @@ async function enableApproval(e) {
     if (lastImage !== e.frameSequence || !image.naturalWidth) throw Error();
     sizeFrame();
     requestAnimationFrame(() => {
-      if (active() && lastImage === e.frameSequence) $("approve").disabled = false;
+      if (!active() || lastImage !== e.frameSequence) return;
+      $("approval").scrollIntoView({block:"nearest"});
+      $("approve").disabled = false;
     });
   } catch {
     if (active()) {
@@ -389,7 +395,6 @@ function applyUpdate(e) {
       $("approval").hidden = false;
       $("approve").disabled = true;
       $("decline").disabled = false;
-      $("approval").scrollIntoView({block:"nearest"});
       enableApproval(e);
       break;
     case "acting":

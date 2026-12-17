@@ -15,6 +15,7 @@ type Sample struct {
 
 type Report struct {
 	Samples []Sample
+	Idle    []float64
 	Error   string
 }
 
@@ -26,6 +27,11 @@ func (r Report) Check(t *testing.T, label string, n int) {
 	if r.Error != "" || len(r.Samples) != 8*n || n < 1 {
 		t.Fatalf("%s measurement failed after %d samples: %s", label, len(r.Samples), r.Error)
 	}
+	if len(r.Idle) != 24 {
+		t.Fatal("missing idle frame samples")
+	}
+	slices.Sort(r.Idle)
+	t.Logf("%s idle two frames n=%d p50=%.1f p95=%.1f max=%.1f ms", label, len(r.Idle), r.Idle[11], r.Idle[22], r.Idle[23])
 	for _, name := range names {
 		var feedback, result, paint []float64
 		for _, s := range r.Samples {

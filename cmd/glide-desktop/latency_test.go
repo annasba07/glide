@@ -73,6 +73,13 @@ import {Events as TestEvents} from "/wails/runtime.js";
 		Services: []application.Service{application.NewService(s)},
 		Assets:   application.AssetOptions{Handler: handler}, OnShutdown: s.Stop,
 		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		// A hosted Windows service desktop has no physical monitor.
+		// WebView2 otherwise reports it occluded and never schedules a
+		// frame. This configuration applies to this process only.
+		Windows: application.WindowsOptions{
+			DisabledFeatures:      []string{"CalculateNativeWinOcclusion"},
+			AdditionalBrowserArgs: []string{"--disable-backgrounding-occluded-windows"},
+		},
 	})
 	app.Event.On("glide:progress", func(e *application.CustomEvent) {
 		fmt.Println("WebView status", e.Data)

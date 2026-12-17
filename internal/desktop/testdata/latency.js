@@ -58,10 +58,11 @@ async function tap(name, button, original) {
   return {case:name, feedback:(await response) - start, result:result - start, paint:paint - start};
 }
 async function run() {
-  const samples = [];
+  const samples = [], idle = [];
   let error = "";
   try {
     await until(() => !$("frame").hidden && !$("refresh").disabled, "startup");
+    if (document.hidden) throw Error("WebView is hidden, no paint measurements available");
     const n = typeof nativeReport === "function" ? 30 : Number(new URL(location.href).searchParams.get("trials"));
     for (let i = 0; i < n; i++) {
       for (const name of i%2 ? ["three","one"] : ["one","three"]) {
@@ -81,10 +82,16 @@ async function run() {
         samples.push(await tap(decision, decision, original));
       }
     }
+    // Measure idle two-frame cadence separately after all trials. Never
+    // subtract it from a timing or discard a slow user interaction.
+    for (let i = 0; i < 24; i++) {
+      const start = performance.now();
+      idle.push((await nextPaint()) - start);
+    }
   } catch (e) { error = String(e); }
-  if (typeof nativeReport === "function") return nativeReport({samples, error});
+  if (typeof nativeReport === "function") return nativeReport({samples, idle, error});
   await fetch("/latency", {
-    method:"POST", headers:{"X-Practice":"1"}, body:JSON.stringify({samples, error})
+    method:"POST", headers:{"X-Practice":"1"}, body:JSON.stringify({samples, idle, error})
   });
 }
 run();
