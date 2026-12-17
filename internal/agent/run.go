@@ -589,11 +589,20 @@ func Run(ctx context.Context, target Target, planner Planner, task string, opts 
 	}
 	r := run{ctx: ctx, start: start, target: target, planner: planner, task: task, opts: opts, hooks: hooks, stats: &res.Stats, commands: commands, step: 1}
 	r.notify("capture", nil)
+	fill := r.local() && commands[0].Op == "fill"
+	if view, ok := target.(fieldViewer); fill && ok {
+		if r.target, err = view.FieldView(ctx); err != nil {
+			return res, err
+		}
+		if r.target == nil {
+			return res, ErrField
+		}
+	}
 	r.frame, err = r.capture(nil)
 	if err != nil {
 		return res, err
 	}
-	if r.local() && commands[0].Op == "fill" {
+	if fill {
 		err = r.runFields(&res)
 		return res, err
 	}

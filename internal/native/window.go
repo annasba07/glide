@@ -26,6 +26,13 @@ type Window struct {
 	handle uintptr
 	pid    uint32
 	state  *windowState
+	form   *formBounds
+}
+
+// Present only on a scoped copy used for local, value-only edits.
+type formBounds struct {
+	outer, client image.Rectangle
+	title         string
 }
 
 type windowState struct {

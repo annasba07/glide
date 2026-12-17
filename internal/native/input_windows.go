@@ -228,6 +228,9 @@ func (w *Window) verifyEdit(ctx context.Context, area image.Rectangle, pt image.
 }
 
 func (w *Window) apply(ctx context.Context, f *agent.Frame, a agent.Action, want *agent.TextFocus) error {
+	if w.form != nil {
+		return agent.ErrInvalid
+	}
 	if err := dispatchable(ctx, w, f, a); err != nil {
 		return err
 	}

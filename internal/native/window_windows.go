@@ -21,6 +21,8 @@ var (
 	gdi             = windows.NewLazySystemDLL("gdi32.dll")
 	getTitle        = user32.NewProc("GetWindowTextW")
 	getRect         = user32.NewProc("GetWindowRect")
+	getClientRect   = user32.NewProc("GetClientRect")
+	clientToScreen  = user32.NewProc("ClientToScreen")
 	isMinimized     = user32.NewProc("IsIconic")
 	isHung          = user32.NewProc("IsHungAppWindow")
 	threadDPI       = user32.NewProc("SetThreadDpiAwarenessContext")
@@ -117,6 +119,13 @@ func (w *Window) bounds() (image.Rectangle, error) {
 	area := image.Rect(int(r.Left), int(r.Top), int(r.Right), int(r.Bottom))
 	if ok == 0 || area.Empty() || area.Dx()*area.Dy() > 33_554_432 {
 		return image.Rectangle{}, errMissing
+	}
+	if w.form != nil {
+		current, ok := w.formBounds(area)
+		if !ok || current != *w.form {
+			return image.Rectangle{}, agent.ErrStale
+		}
+		return current.client, nil
 	}
 	return area, nil
 }
@@ -248,7 +257,7 @@ func (w *Window) Capture(ctx context.Context, edge int) (*agent.Frame, error) {
 		f, err := w.render(ctx, edge, false)
 		// A newly shown window can return a blank first DWM frame.
 		// Retry once using the same capture path, never another source.
-		if errors.Is(err, errBlank) && delay(ctx, 16) == nil {
+		if errors.Is(err, errBlank) && w.form == nil && delay(ctx, 16) == nil {
 			f, err = w.render(ctx, edge, true)
 		}
 		<-printing
@@ -293,6 +302,9 @@ func (w *Window) render(ctx context.Context, edge int, retry bool) (*agent.Frame
 	// use the full-content compositor path.
 	dx, dy := area.Dx(), area.Dy()
 	classic := !retry && dx*dy <= 4<<20 && len(w.classicEdits()) != 0
+	if w.form != nil && !classic {
+		return nil, agent.ErrStale
+	}
 	create := newSurface
 	if classic {
 		create = w.formSurface
@@ -323,6 +335,9 @@ func (w *Window) render(ctx context.Context, edge int, retry bool) (*agent.Frame
 	srcPixels := src.pixels(dx * dy)
 	if classic {
 		flags = 0
+		if w.form != nil {
+			flags = 1 // PW_CLIENTONLY, coordinates checked against ClientToScreen.
+		}
 		if area != lastArea {
 			history = nil
 		}

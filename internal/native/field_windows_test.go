@@ -149,6 +149,38 @@ func TestWindowsForm(t *testing.T) {
 	}
 	t.Run("CaptureCosts", func(t *testing.T) { profileWindow(t, w, f) })
 	t.Run("StableForm", func(t *testing.T) { comparePrints(t, w, f) })
+	t.Run("FieldView", func(t *testing.T) {
+		target, err := w.FieldView(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		view, ok := target.(*Window)
+		if !ok || view == w || view.form == nil || w.form != nil || view.form.outer != f.Screen || view.form.client == f.Screen || !view.form.client.In(f.Screen) {
+			t.Fatal("invalid field view")
+		}
+		c, err := view.Capture(ctx, agent.DefaultEdge)
+		if err != nil || c.Screen != view.form.client || c.Pixels().Rect.Size() != view.form.client.Size() {
+			t.Fatal("unexpected form image", err)
+		}
+		if _, err := view.Fields(ctx, c, []string{"City", "Trip"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := view.Apply(ctx, c, agent.Action{Op: "wait"}); !errors.Is(err, agent.ErrInvalid) {
+			t.Fatal("ordinary action allowed on field view")
+		}
+		baseline := *view.form
+		for _, change := range []func(*formBounds){
+			func(b *formBounds) { b.title += " changed" },
+			func(b *formBounds) { b.client.Min.X++ },
+			func(b *formBounds) { b.outer.Max.Y++ },
+		} {
+			*view.form = baseline
+			change(view.form)
+			if _, err := view.Capture(ctx, agent.DefaultEdge); !errors.Is(err, agent.ErrStale) {
+				t.Fatal("expected changed window refusal", err)
+			}
+		}
+	})
 	for _, label := range []string{"Private", "Missing", "Repeated", "Disabled", "Read only"} {
 		if _, err := w.Fields(ctx, f, []string{label}); err == nil {
 			t.Errorf("field %s must be blocked", label)

@@ -3,14 +3,64 @@
 package native
 
 import (
+	"context"
 	"fmt"
 	"image"
+	"strings"
 	"unsafe"
 
 	"glide/internal/agent"
 	"glide/internal/wincom"
 	"golang.org/x/sys/windows"
 )
+
+// FieldView excludes the active/inactive title-bar decoration from a
+// value-only review. Compare the actual title, outer bounds, and client
+// geometry on every check. Keep the full window for other kinds of actions
+// and for renderers that aren't standard Win32 forms.
+func (w *Window) FieldView(ctx context.Context) (agent.FieldTarget, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	defer physicalPixels()()
+	area, err := w.bounds()
+	if err != nil {
+		return nil, err
+	}
+	if w.form != nil || area.Dx()*area.Dy() > 4<<20 || len(w.classicEdits()) == 0 {
+		return w, nil
+	}
+	bounds, ok := w.formBounds(area)
+	if !ok {
+		return w, nil
+	}
+	if strings.TrimSpace(bounds.title) != w.Title {
+		return nil, agent.ErrStale
+	}
+	view := *w
+	view.form = &bounds
+	return &view, nil
+}
+
+func (w *Window) formBounds(outer image.Rectangle) (formBounds, bool) {
+	var title [512]uint16
+	n, _, _ := getTitle.Call(w.handle, uintptr(unsafe.Pointer(&title[0])), uintptr(len(title)))
+	if n == 0 || n >= uintptr(len(title)-1) {
+		return formBounds{}, false
+	}
+	var r winRect
+	ok, _, _ := getClientRect.Call(w.handle, uintptr(unsafe.Pointer(&r)))
+	if ok == 0 || r.Left != 0 || r.Top != 0 || r.Right <= 0 || r.Bottom <= 0 {
+		return formBounds{}, false
+	}
+	var origin struct{ x, y int32 }
+	ok, _, _ = clientToScreen.Call(w.handle, uintptr(unsafe.Pointer(&origin)))
+	client := image.Rect(0, 0, int(r.Right), int(r.Bottom)).Add(image.Pt(int(origin.x), int(origin.y)))
+	if ok == 0 || !client.In(outer) {
+		return formBounds{}, false
+	}
+	return formBounds{outer: outer, client: client, title: windows.UTF16ToString(title[:])}, true
+}
 
 // GetRuntimeId returns a SAFEARRAY of signed 32-bit integers. A visible
 // label or AutomationId alone can be shared by several instances of a form.

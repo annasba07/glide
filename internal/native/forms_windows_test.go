@@ -129,11 +129,26 @@ func TestNestedWindowsForms(t *testing.T) {
 		t.Log("nested form not foreground, no edits attempted")
 		return
 	}
+	for _, handle := range []uintptr{h, region} {
+		var kind, base [128]uint16
+		_, _ = windows.GetClassName(windows.HWND(handle), &kind[0], 128)
+		user32.NewProc("RealGetWindowClassW").Call(handle, uintptr(unsafe.Pointer(&base[0])), 128)
+		t.Logf("Nested fixture classes %s / %s", windows.UTF16ToString(kind[:]), windows.UTF16ToString(base[:]))
+	}
 	var durations []time.Duration
+	var totals agent.Stats
 	for i := range 20 {
-		_, d := run(agent.Review, i)
+		result, d := run(agent.Review, i)
+		totals.CaptureMS += result.Stats.CaptureMS
+		totals.DispatchMS += result.Stats.DispatchMS
+		totals.VerifyMS += result.Stats.VerifyMS
+		totals.PlanMS += result.Stats.PlanMS
+		totals.ElapsedMS += result.Stats.ElapsedMS - result.Stats.ApprovalMS
+		totals.Refreshes += result.Stats.Refreshes
+		totals.Captures += result.Stats.Captures
 		durations = append(durations, d)
 	}
+	t.Logf("Nested mean pair total=%d capture=%d dispatch=%d verify=%d plan=%d ms, all captures=%d refreshes=%d", totals.ElapsedMS/20, totals.CaptureMS/20, totals.DispatchMS/20, totals.VerifyMS/20, totals.PlanMS/20, totals.Captures, totals.Refreshes)
 	slices.Sort(durations)
 	t.Logf("Nested Windows Forms pairs n=%d slowest decision per pair p50=%s p95=%s max=%s (engine only)", len(durations), durations[9], durations[18], durations[19])
 }

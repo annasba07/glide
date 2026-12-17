@@ -30,6 +30,13 @@ type FieldTarget interface {
 	ReplaceField(context.Context, *Frame, Field, string) error
 }
 
+// A platform can expose the content area of a native form as its own
+// target. Only an all-field local run can select it, before the first image.
+// The view shares the original window lifetime and can never plan clicks.
+type fieldViewer interface {
+	FieldView(context.Context) (FieldTarget, error)
+}
+
 var (
 	ErrField      = errors.New("could not verify a unique, editable, non-password text field in this window")
 	errFillSyntax = errors.New(`use fill "Field name" with "new text" for a local replacement`)
