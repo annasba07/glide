@@ -9,7 +9,7 @@ The [release measurements](https://github.com/annasba07/glide/releases/download/
 - A heading acknowledges a task, approval or stop. Open **Run details** to compare the first UI response with consent, each approval to the next review, and the result. Permission dialogs, other applications and model calls can add time.
 - Exact local commands skip the model. A named field edit checks the target and its previous value again before replacing it. Glide then reads back all requested fields. If the view changes you may have to review a fresh image or start over.
 - **Verified** means Glide checked a specific requested state. **Input sent** means an input was dispatched. **Unverified response** means a model described an outcome Glide could not prove. Check the app before saving or moving on.
-- The measurements start in an open app, at a programmatic button click. They exclude launch, physical input delivery, voice recording, transcription and the time a person spends deciding. They include the first trial. Timing budgets do not waive a permission or safety check.
+- The interface measurements start in an open app, at a programmatic button click. They exclude launch, physical input delivery, voice recording, transcription and the time a person spends deciding. They include the first trial. Timing budgets do not waive a permission or safety check.
 
 ## Windows
 
@@ -52,10 +52,15 @@ The nested test edits a second process with six Windows Forms text boxes inside 
 | [First full UI test](https://github.com/annasba07/glide/actions/runs/50161109865/job/154684009297) | 126.0 | 125.6 | 125.9 | 126.2 |
 | [Deliver the result before restoring focus](https://github.com/annasba07/glide/actions/runs/50162456982/job/154688814475) | 140.8 | 141.2 | 142.1 | 171.5 |
 | [Check the whole group on activation](https://github.com/annasba07/glide/actions/runs/50163841306/job/154693665232) | 78.8 | 79.6 | 110.2 | 110.4 |
+| [Repeat with the preview attached to the review](https://github.com/annasba07/glide/actions/runs/50164933803/job/154697517293) | 111.0 | 110.1 | 110.5 | 124.8 |
 
 All 90 nested assignments passed readback in each run. All 90 display estimates exceeded 100 ms in each of the first two runs. The first run also stopped before the third standard Win32 edit when the initial preview did not settle. The next run allowed an additional short wait for the first image only. All 90 Win32 edits passed and the maximum estimate was 95.4 ms. The nested decision itself took 101 ms p95 before display in that run. The Windows runners differed in speed.
 
 The third run combined two lookups into one. After confirming the pixels and activating the window, Glide checked every requested control together and read the field to edit last. All 90 nested results reached the interface in 92.2 ms or less, with 87 of 90 display estimates under 100 ms. One intermediate review and two final approvals went over. In the standard Win32 test all 90 edits were under 79 ms, though the first multi-field consent prompt took 188 ms. The same runner returned 400 consistent images after rejecting 11 inconsistent first draws on a static form.
+
+The fourth run passed all 180 independent edit checks. All 90 standard Win32 display estimates were at most 80.5 ms. The nested form had 87 estimates over budget. For that form the highest first-feedback p95 was 34.2 ms and the highest result-ready p95 was 90.9 ms. The engine took 78 ms p95 per decision. The [Windows ARM64 repeat](https://github.com/annasba07/glide/actions/runs/50164933803/job/154697517994) met the budget across 330 interactions, with a 76.4 ms maximum display estimate.
+
+In a [separate timing test](https://github.com/annasba07/glide/actions/runs/50166614768/job/154703404038), looking up the six accessible control names took 10.3 ms p95 sequentially, 7.9 ms with two workers, 7.6 ms with three and 7.9 ms with six. That runner took 126.4 ms p95 from approval to the next review on the nested form. Glide now uses up to three workers for name discovery and enumerates the controls again before reading any values. Writes remain sequential.
 
 ### Earlier Windows failures
 
@@ -80,6 +85,11 @@ Apple Silicon has also missed the target. An [earlier test](https://github.com/a
 | [Review shown after decode](https://github.com/annasba07/glide/actions/runs/50155931875/job/154665714695) | 52.4 | 70.0 | 254.6 | 2/60 |
 | [Discarded layer experiment](https://github.com/annasba07/glide/actions/runs/50158217578/job/154673767223) | 136.1 | 168.4 | 260.3 | 7/60 |
 | [Lighter shadows](https://github.com/annasba07/glide/actions/runs/50158562583/job/154674981305) | 107.0 | 83.1 | 435.5 | 3/60 |
+| [Repeat with lighter shadows](https://github.com/annasba07/glide/actions/runs/50164939992/job/154697538283) | 43.5 | 42.8 | 71.5 | 0/60 |
+
+In that last run, the Intel Mac still took 154 ms p95 to show the consent dialog and 101 ms p95 to display the model wait status. [Apple Silicon on the same commit](https://github.com/annasba07/glide/actions/runs/50164939992/job/154697538828) returned all 300 estimates within 98 ms. Its independent pixel observations were 41.5 ms and 35.6 ms at p95 and 69.2 ms maximum.
+
+A [test without a full-window consent backdrop](https://github.com/annasba07/glide/actions/runs/50166614768/job/154703404580) measured 89 ms and 80 ms p95 for the consent and wait screens. In the same run one and three checklist changes took 267 ms and 217 ms p95. The longest estimate was 494 ms. Performance on these shared machines remains variable.
 
 Two idle animation frames often take 67 ms on the hosted Intel machines. In one run a review was ready in 11 ms and its display estimate was 224 ms. The independent observer itself took up to 210 ms for one read in the lighter-shadow run. It adds load and uses [a deprecated Core Graphics function](https://developer.apple.com/documentation/coregraphics/cgwindowlistcreateimage) on a seven-point strip of its own window. Glide uses [ScreenCaptureKit](https://developer.apple.com/documentation/screencapturekit) to capture a selected application. No native timing above covers real permission dialogs, speech or Accessibility edits in another Mac application.
 
@@ -96,6 +106,12 @@ An independent X11 reader checked the starting pattern, the correct changes and 
 The [source archive repeat](https://github.com/annasba07/glide/tree/947d77b) recorded 51.1 ms and 51.3 ms p95 over another 200 changes. Two were at least 100 ms. The worst reading was 1,939 ms in a run where the observer went 1,891 ms between samples. The maximum two-frame estimate for that single-change test was 39 ms. The display time during a gap is uncertain. The first observed match is an upper bound and stays in the sample set.
 
 A [later build](https://github.com/annasba07/glide/tree/cded9d1) added checks for a delayed decode and a removed preview. Both prevented approval. In a short 40-change run, one observation took 2,030 ms during a 1,984 ms gap. The 200-change repeat recorded all 200 within 53 ms, at 50.5 ms and 50.7 ms p95. The longest gap was 3.1 ms. All 860 estimates in that repeat were under 100 ms.
+
+**Why the independent observer changed.** At [b85c1e2](https://github.com/annasba07/glide/tree/b85c1e2), the observer recorded one 1,994.8 ms transition during an apparent 1,962.8 ms gap. A diagnostic repeat saw the wall clock advance 1,968.7 ms while the monotonic clock advanced 2.243 ms between the same two samples. A clock correction can distort the older numbers. Those results remain above. We cannot reconstruct each old interval.
+
+Starting at [3420c5c](https://github.com/annasba07/glide/tree/3420c5c), the observer measures from the end of a confirmed baseline read to the end of the first matching draw, using one monotonic clock. This upper bound includes delivery of the baseline to the browser before the click. Windows and macOS use the same protocol. The browser continues to time its own clicks independently. In the 360-change Docker test the one-change p95 was 51.7 ms and the three-change p95 was 52.4 ms. There was one miss at 115.2 ms. The longest sampling gap was 3.9 ms.
+
+The microphone test substitutes a pending media request before clicking the microphone. The first trial starts at the local recording approval and later trials at a microphone click. The test times the **Starting…** message and **Discard**, then delivers a simulated late stream and verifies that Glide releases it and preserves the task text. No audio device or speech engine is involved.
 
 The [Calc integration](calc.md) completed 36 generated tables, 176 formula edits, 36 no-op reruns, 11 guard cases and a resume after interruption. Time to the first request for approval was 3.4 ms p95. Through formula and value verification it was 17.8 ms p95. These tests use the real Calc process and CLI with injected approval decisions. They exclude modal dialog rendering and human decision time. A separate test used the real approval dialogs and read back 12, 24, 10 and a total of 46. The saved file did not change.
 

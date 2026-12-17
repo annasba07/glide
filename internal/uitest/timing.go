@@ -28,8 +28,8 @@ func (r Report) Check(t *testing.T, label string, n int, form, edit bool) {
 	if len(r.Profiles) != 0 {
 		reportDrawCosts(t, r.Profiles)
 	}
-	names := []string{"one", "three", "review", "approve", "decline", "stop", "consent", "planning", "cancel"}
-	want := 8*n + 3*min(n, 20)
+	names := []string{"one", "three", "review", "approve", "decline", "stop", "consent", "planning", "cancel", "mic-start", "mic-discard"}
+	want := 8*n + 5*min(n, 20)
 	if form {
 		names = append(names, "field")
 		want += n
@@ -87,7 +87,7 @@ func (r Report) Check(t *testing.T, label string, n int, form, edit bool) {
 			trials = refreshes[name]
 		case "review":
 			trials *= 3
-		case "consent", "planning", "cancel":
+		case "consent", "planning", "cancel", "mic-start", "mic-discard":
 			trials = min(n, 20)
 		}
 		if len(feedback) != trials {

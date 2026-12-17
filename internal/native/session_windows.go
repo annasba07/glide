@@ -9,9 +9,9 @@ import (
 	"glide/internal/wincom"
 )
 
-// Keep one MTA and one client for the lifetime of an open window. All COM
-// references to actual controls and cached properties are released at the
-// end of each query, before any request can return to the caller.
+// Keep one MTA client for the lifetime of an open window. Short-lived
+// name lookups join this same apartment. All references to controls and
+// cached properties are released at the end of each query.
 type platformState struct {
 	client    *automationSession
 	print     printHistory

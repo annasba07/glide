@@ -43,7 +43,8 @@ function updateControls() {
   mic.disabled = busy || (!!voice && (!voice.read || voice.sending));
   const voiceChanged = mic.classList.contains("active") !== !!voice;
   mic.classList.toggle("active", !!voice);
-  mic.title = voice ? "Finish recording" : "Record a voice request";
+  mic.title = !voice ? "Record a voice request" : voice.sending ? "Transcribing" :
+    voice.read ? "Finish recording" : "Opening microphone";
   mic.setAttribute("aria-label", mic.title);
   if (voiceChanged) mic.replaceChildren(icon(voice ? "stop" : "mic"));
   $("zoom").disabled = $("frame").hidden;
@@ -706,6 +707,7 @@ function discardVoice() {
   voice?.abort.abort();
   if (voice?.sending) call("Stop").catch(() => {});
   voice = null;
+  $("heading").textContent = "New task";
   updateControls();
 }
 async function finishVoice() {
@@ -756,27 +758,28 @@ async function startVoice(hotkey = false) {
   clearActivity(false);
   const v = {abort:new AbortController(), heldSince:hotkey ? performance.now() : null};
   voice = v;
+  $("heading").textContent = "Voice request";
+  $("micState").textContent = "Starting…";
   $("seconds").textContent = "0:00";
   updateControls();
   try {
     v.read = await record(v.abort.signal, seconds => {
-      $("seconds").textContent = "0:" + String(seconds).padStart(2,"0");
-    }, finishVoice);
+      if (voice === v) $("seconds").textContent = "0:" + String(seconds).padStart(2,"0");
+    }, () => { if (voice === v) finishVoice(); });
+    if (voice !== v) return;
+    $("micState").textContent = "Listening";
+    updateControls();
   } catch (e) {
     if (voice === v) {
-      voice = null;
+      discardVoice();
       report(errorText(e));
     }
   }
-  updateControls();
 }
 mic.onclick = () => startVoice();
 $("discard").onclick = discardVoice;
 function stop(event) {
-  if (voice) {
-    discardVoice();
-    $("heading").textContent = "New task";
-  }
+  if (voice) discardVoice();
   if (current && !current.stopping) {
     current.stopping = true;
     call("StopRun", current.id).catch(e => report(errorText(e)));

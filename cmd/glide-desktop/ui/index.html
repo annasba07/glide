@@ -45,7 +45,7 @@
       </div>
       <div id="composer">
         <textarea id="task" rows="3" maxlength="2000" spellcheck="false" placeholder="What would you like me to do?" aria-label="Task"></textarea>
-        <div id="recording" hidden><i data-icon="wave"></i><b>Listening</b><span id="seconds">0:00</span><button id="discard" class="subtle">Discard</button></div>
+        <div id="recording" hidden><i data-icon="wave"></i><b id="micState" role="status">Starting…</b><span id="seconds">0:00</span><button id="discard" class="subtle">Discard</button></div>
         <div class="tools">
           <button id="mic" class="icon" title="Record a voice request" aria-label="Record a voice request"><i data-icon="mic"></i></button>
           <button id="mode" aria-label="Control mode" title="Control mode"><span>Practice</span><i data-icon="down"></i></button>

@@ -8,7 +8,6 @@ import (
 	"os"
 	"runtime"
 	"slices"
-	"sync"
 	"testing"
 	"time"
 	"unsafe"
@@ -86,7 +85,6 @@ func TestNestedWindowsForms(t *testing.T) {
 	compare()
 	t.Run("Costs", func(t *testing.T) {
 		profileNested(t, w, fixture.Fields[:3])
-		profileDiscovery(t, w)
 	})
 	run := func(mode agent.Mode, i int) (agent.Result, time.Duration) {
 		task := fmt.Sprintf(`fill "Region" with "North %d" then fill "Destination" with "Initial" then fill "Hotel" with "Café %d"`, i, i)
@@ -191,59 +189,6 @@ func profileNested(t *testing.T, w *Window, requested []uintptr) {
 		t.Fatal(err)
 	}
 	t.Logf("Nested mean per scan objects=%s names=%s values=%s release=%s", objects/20, names/20, values/20, release/20)
-}
-
-// Measure whether issuing name lookups concurrently helps the nested
-// process. These workers are read-only, with all COM pointers local.
-func profileDiscovery(t *testing.T, w *Window) {
-	edits := w.classicEdits()
-	iid, err := windows.GUIDFromString("{618736E0-3C3D-11CF-810C-00AA00389B71}")
-	if err != nil {
-		t.Fatal(err)
-	}
-	worker := func(stride, offset int) error {
-		defer physicalPixels()()
-		end, err := wincom.Begin()
-		if err != nil {
-			return err
-		}
-		defer end()
-		for i := offset; i < len(edits); i += stride {
-			h := edits[i]
-			var obj *wincom.Object
-			hr, _, _ := objectForWindow.Call(h, 0xfffffffc, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&obj)))
-			if int32(hr) < 0 || obj == nil {
-				return agent.ErrField
-			}
-			ref := classicField{obj, h}
-			name, err := ref.text(10)
-			ref.release()
-			if err != nil || name == "" {
-				return agent.ErrField
-			}
-		}
-		return nil
-	}
-	for _, n := range []int{1, 2, 3, 6} {
-		var times []time.Duration
-		for range 24 {
-			begin := time.Now()
-			var wg sync.WaitGroup
-			errs := make([]error, n)
-			for i := range n {
-				wg.Go(func() { errs[i] = worker(n, i) })
-			}
-			wg.Wait()
-			for _, err := range errs {
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
-			times = append(times, time.Since(begin))
-		}
-		slices.Sort(times)
-		t.Logf("Nested metadata workers=%d n=24 p50=%s p95=%s max=%s", n, times[11], times[22], times[23])
-	}
 }
 
 func TestFormClass(t *testing.T) {

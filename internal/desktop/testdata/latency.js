@@ -221,6 +221,34 @@ async function run() {
     }
     await checkTimingLabels("Run to consent", "Start task to result", "Stop to result");
     Object.assign(settings.prefs, saved);
+    // Install the replacement before any microphone click. Hold permission
+    // open, discard, then return a synthetic stream. The application must
+    // release it even though the requesting session is already gone.
+    let grant = null, released = 0;
+    const fake = {getUserMedia: () => new Promise(resolve => { grant = resolve; })};
+    Object.defineProperty(navigator, "mediaDevices", {value:fake, configurable:true});
+    if (navigator.mediaDevices !== fake) throw Error("Could not isolate microphone test");
+    const initialText = $("task").value;
+    Object.assign(settings.prefs, {speech:"system"});
+    $("mic").click();
+    await until(() => $("consent").open && $("consentTitle").textContent === "Voice request",
+      "voice prompt");
+    if (grant) throw Error("Microphone opened before permission");
+    for (let i = 0; i < Math.min(n, 20); i++) {
+      samples.push(await pendingStep("mic-start", i ? "mic" : "allow", () =>
+        !$("recording").hidden && $("micState").textContent === "Starting…" &&
+        $("mic").disabled && !$("discard").disabled));
+      if (!grant || $("task").value !== initialText) throw Error("Unexpected pending microphone");
+      samples.push(await pendingStep("mic-discard", "discard", () =>
+        $("recording").hidden && !$("task").disabled && !$("mic").disabled));
+      grant({getTracks: () => [{stop: () => {released++;}}]});
+      grant = null;
+      await nextPaint();
+      if (released !== i + 1 || $("task").value !== initialText ||
+          $("heading").textContent !== "New task" || !$("recording").hidden)
+        throw Error("Cancelled microphone was not released");
+    }
+    Object.assign(settings.prefs, saved);
     if (typeof formID === "string" && formID) {
       await openForm();
       await until(() => !$("refresh").disabled && !$("frame").hidden, "temporary form");

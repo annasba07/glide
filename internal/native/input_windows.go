@@ -194,19 +194,30 @@ func (w *Window) activate(ctx context.Context, f *agent.Frame) error {
 	}
 	if uintptr(windows.GetForegroundWindow()) != w.handle {
 		ok, _, _ := setForeground.Call(w.handle)
-		// Activation can be queued on the other thread. Let it process
-		// WM_NULL with a short timeout, then check foreground ownership
-		// independently. A reply alone never authorizes an edit.
-		if ok != 0 && uintptr(windows.GetForegroundWindow()) != w.handle {
-			sendWithTimeout.Call(w.handle, 0, 0, 0, 0x23, 15, 0)
+		// On a scoped form, overlap queued activation with the discovery
+		// of names only. classicFields waits before reading any values.
+		if w.form != nil && ok != 0 {
+			return nil
 		}
-		for i := 0; i < 22 && uintptr(windows.GetForegroundWindow()) != w.handle; i++ {
-			if err := delay(ctx, min(10, 1<<min(i, 4))); err != nil {
-				return err
-			}
-		}
+		return w.awaitForeground(ctx)
 	}
 	return nil
+}
+
+func (w *Window) awaitForeground(ctx context.Context) error {
+	// A reply to WM_NULL alone never authorizes an edit.
+	if uintptr(windows.GetForegroundWindow()) != w.handle {
+		sendWithTimeout.Call(w.handle, 0, 0, 0, 0x23, 15, 0)
+	}
+	for i := 0; i < 22 && uintptr(windows.GetForegroundWindow()) != w.handle; i++ {
+		if err := delay(ctx, min(10, 1<<min(i, 4))); err != nil {
+			return err
+		}
+	}
+	if uintptr(windows.GetForegroundWindow()) != w.handle {
+		return errFocus
+	}
+	return ctx.Err()
 }
 
 func (w *Window) activateForEdit(ctx context.Context, f *agent.Frame) error {

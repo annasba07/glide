@@ -6,7 +6,9 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"slices"
 	"strings"
+	"sync"
 	"unsafe"
 
 	"glide/internal/agent"
@@ -168,41 +170,104 @@ func (v classicField) set(value string) error {
 	return v.el.Call(27, "put_accValue", uintptr(unsafe.Pointer(&self)), data)
 }
 
-func (w *Window) classicFields(ctx context.Context, area image.Rectangle, q *fieldQuery, edits []uintptr) error {
-	defer q.close()
+type classicMatch struct {
+	ref   classicField
+	index int
+}
+
+// Only names may be queried concurrently. The caller and helpers belong
+// to one COM multithreaded apartment. Each helper owns disjoint slots,
+// touches no control value and exits before any reference can be used.
+// Never carry an accessibility reference from one query into another.
+func (q *fieldQuery) discover(ctx context.Context, edits []uintptr, matches []classicMatch) error {
 	iid, err := windows.GUIDFromString("{618736E0-3C3D-11CF-810C-00AA00389B71}")
 	if err != nil {
 		return err
 	}
-	for _, handle := range edits {
-		if err := ctx.Err(); err != nil {
-			return err
+	workers := min(3, max(1, len(edits)/2))
+	scan := func(offset int) error {
+		if offset != 0 {
+			defer physicalPixels()()
+			end, err := wincom.Begin()
+			if err != nil {
+				return err
+			}
+			defer end()
 		}
-		var obj *wincom.Object
-		hr, _, _ := objectForWindow.Call(handle, 0xfffffffc, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&obj))) // OBJID_CLIENT
-		if int32(hr) < 0 || obj == nil {
-			return agent.ErrField
+		for slot := offset; slot < len(edits); slot += workers {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			h := edits[slot]
+			var obj *wincom.Object
+			hr, _, _ := objectForWindow.Call(h, 0xfffffffc, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&obj))) // OBJID_CLIENT
+			if int32(hr) < 0 || obj == nil {
+				return agent.ErrField
+			}
+			ref := classicField{el: obj, h: h}
+			name, err := ref.text(10)
+			if err != nil {
+				ref.release()
+				return err
+			}
+			if i := q.index(name); i >= 0 {
+				matches[slot] = classicMatch{ref: ref, index: i}
+			} else {
+				ref.release()
+			}
 		}
-		ref := classicField{el: obj, h: handle}
-		name, err := ref.text(10)
+		return nil
+	}
+	var wg sync.WaitGroup
+	var errs [3]error
+	for i := 1; i < workers; i++ {
+		wg.Go(func() { errs[i] = scan(i) })
+	}
+	errs[0] = scan(0)
+	wg.Wait()
+	for _, err := range errs {
 		if err != nil {
-			ref.release()
 			return err
 		}
-		i := q.index(name)
-		if i < 0 {
-			ref.release()
+	}
+	return ctx.Err()
+}
+
+func (w *Window) classicFields(ctx context.Context, area image.Rectangle, q *fieldQuery, edits []uintptr) error {
+	defer q.close()
+	matches := make([]classicMatch, len(edits))
+	defer func() {
+		for _, m := range matches {
+			m.ref.release()
+		}
+	}()
+	if err := q.discover(ctx, edits, matches); err != nil {
+		return err
+	}
+	if w.form != nil && q.expected != nil {
+		if err := w.awaitForeground(ctx); err != nil {
+			return err
+		}
+	}
+	// Re-enumerate after the join so a changed hierarchy cannot make
+	// an earlier unique name ambiguous or substitute a different child.
+	if !slices.Equal(edits, w.classicEdits()) {
+		return agent.ErrStale
+	}
+	for slot, m := range matches {
+		if m.ref.el == nil {
 			continue
 		}
+		handle := m.ref.h
 		var r winRect
 		ok, _, _ := getRect.Call(handle, uintptr(unsafe.Pointer(&r)))
 		root, _, _ := getAncestor.Call(handle, 2)
 		rect := image.Rect(int(r.Left), int(r.Top), int(r.Right), int(r.Bottom))
 		if ok == 0 || root != w.handle || !rect.In(area) || !visible(windows.HWND(handle)) {
-			ref.release()
 			return agent.ErrLabelBlocked
 		}
-		if err := q.add(i, rect, fmt.Sprintf("edit:%x", handle), ref); err != nil {
+		matches[slot].ref.el = nil // add takes ownership even on failure.
+		if err := q.add(m.index, rect, fmt.Sprintf("edit:%x", handle), m.ref); err != nil {
 			return err
 		}
 	}

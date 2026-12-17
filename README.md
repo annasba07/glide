@@ -89,7 +89,7 @@ The app asks before sharing a task and window images with a model. Each planning
 
 For local Whisper, choose the Whisper server option. The default base URL is `http://127.0.0.1:8178/v1`. The server must accept a multipart WAV at `/audio/transcriptions`, model `whisper-1` and return a JSON `text` field. The optional OpenAI service uses `gpt-4o-mini-transcribe` and a session key or `OPENAI_API_KEY`.
 
-Tap the microphone, speak for up to 20 seconds and tap again. **Ctrl+Shift+M** or **⌘⇧M** toggles recording while Glide is focused. After the first local recording, hold that shortcut to talk and release it to finish. Cloud transcription always asks before each recording. Edit the transcript before pressing Run. Escape discards an active recording. System dictation also works in the task field. Optional spoken replies require a local English voice exposed by the webview. No speech engine or model weights are bundled.
+Tap the microphone and wait for **Listening**. Speak for up to 20 seconds and tap again. **Starting…** means Glide is waiting for the microphone. You can discard the request during either stage. **Ctrl+Shift+M** or **⌘⇧M** toggles recording while Glide is focused. After the first local recording, hold that shortcut to talk and release it to finish. Cloud transcription always asks before each recording. Edit the transcript before pressing Run. Escape discards an active recording. System dictation also works in the task field. Optional spoken replies require a local English voice exposed by the webview. No speech engine or model weights are bundled.
 
 ## CLI
 

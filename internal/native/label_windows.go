@@ -190,6 +190,9 @@ func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string
 			if edits := w.classicEdits(); len(edits) > 0 {
 				return w.classicFields(ctx, area, fields, edits)
 			}
+			if w.form != nil {
+				return agent.ErrStale
+			}
 		}
 		var err error
 		found, err = w.inspectUIA(ctx, api, area, label, out, fields)
