@@ -26,9 +26,10 @@ func testWindowID(w *application.WebviewWindow) uintptr {
 	return uintptr(w.NativeWindow())
 }
 
-// Request the test process's own client through PrintWindow. A very narrow
-// destination bitmap clips output to one strip of the generated image.
-// This is an active redraw request. It can add latency and is not scanout.
+// Request this process's own synthetic WebView client through PrintWindow.
+// A compositor can ignore GDI viewport offsets, so the temporary bitmap
+// matches the HWND size. Store only the four means. This is an active
+// redraw request which can add latency. It does not measure scanout.
 func sampleStrip(ctx context.Context, id uintptr, x, y, step, height int, seen chan<- uitest.Strip) ([]uitest.Strip, error) {
 	if id == 0 || x < 4 || y < 4 || step < 8 || height < 100 || height > 4096 ||
 		step > 512 || y+3*step+4 >= height {
@@ -46,7 +47,7 @@ func sampleStrip(ctx context.Context, id uintptr, x, y, step, height int, seen c
 	// pixel. Its WebView still starts at the client origin.
 	var rect [4]int32
 	if ok, _, _ := ui.NewProc("GetClientRect").Call(id, uintptr(unsafe.Pointer(&rect[0]))); ok == 0 ||
-		int(rect[2]) < x+4 || int(rect[3]) < height || int(rect[3]) > height+1 {
+		int(rect[2]) < x+4 || rect[2] > 4096 || int(rect[3]) < height || int(rect[3]) > height+1 {
 		return nil, fmt.Errorf("unexpected client geometry %v, expected height %d", rect, height)
 	}
 	dst, _, _ := gdi.NewProc("CreateCompatibleDC").Call(0)
@@ -54,9 +55,9 @@ func sampleStrip(ctx context.Context, id uintptr, x, y, step, height int, seen c
 		return nil, errors.New("test bitmap DC unavailable")
 	}
 	defer gdi.NewProc("DeleteDC").Call(dst)
-	h := 3*step + 7
+	width, h := int(rect[2]), int(rect[3])
 	// Top-down 32-bit BGR with no row padding.
-	info := [11]uint32{40, 7, uint32(-h), 32<<16 | 1}
+	info := [11]uint32{40, uint32(width), uint32(-h), 32<<16 | 1}
 	var bits unsafe.Pointer
 	bitmap, _, _ := gdi.NewProc("CreateDIBSection").Call(dst, uintptr(unsafe.Pointer(&info[0])), 0, uintptr(unsafe.Pointer(&bits)), 0, 0)
 	if bitmap == 0 || bits == nil {
@@ -69,10 +70,7 @@ func sampleStrip(ctx context.Context, id uintptr, x, y, step, height int, seen c
 		return nil, errors.New("cannot select test bitmap")
 	}
 	defer selectObject.Call(dst, old)
-	pix := unsafe.Slice((*byte)(bits), h*7*4)
-	if ok, _, _ := gdi.NewProc("SetViewportOrgEx").Call(dst, uintptr(3-x), uintptr(3-y), 0); ok == 0 {
-		return nil, errors.New("cannot place test strip")
-	}
+	pix := unsafe.Slice((*byte)(bits), h*width*4)
 	read, flush := ui.NewProc("PrintWindow"), gdi.NewProc("GdiFlush")
 	var samples []uitest.Strip
 	ticker := time.NewTicker(5 * time.Millisecond)
@@ -93,9 +91,9 @@ func sampleStrip(ctx context.Context, id uintptr, x, y, step, height int, seen c
 		flush.Call()
 		f.End = time.Now().UnixMicro()
 		for j := range f.Red {
-			at, sum := j*step*7*4, 0
+			at, sum := ((y+j*step-3)*width+x-3)*4, 0
 			for i := range 49 {
-				sum += int(pix[at+i*4+2])
+				sum += int(pix[at+(i/7*width+i%7)*4+2])
 			}
 			f.Red[j] = uint8(sum / 49)
 		}

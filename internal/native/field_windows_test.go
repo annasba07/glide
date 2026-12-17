@@ -289,70 +289,92 @@ func readTestEdit(parent, id uintptr) string {
 	return windows.UTF16ToString(b[:])
 }
 
-// Check for missing regions in the synthetic form. Seed an alternate
-// surface with a distinct pattern to detect pixels never painted by GDI.
+// Compare direct DIB access to an explicit readback from a compatible
+// bitmap. The window, test controls and their values stay unchanged.
 func comparePrints(t *testing.T, w *Window, f *agent.Frame) {
 	defer physicalPixels()()
 	dx, dy := f.Screen.Dx(), f.Screen.Dy()
-	var modes [2]map[[32]byte]int
-	for j := range modes {
-		modes[j] = make(map[[32]byte]int)
+	const captures = 320
+	src, _, _ := user32.NewProc("GetDC").Call(w.handle)
+	if src == 0 {
+		t.Fatal("test client DC unavailable")
 	}
-	pixels := make([]uint32, dx*dy)
-	const captures = 384
-	var baseline []uint32
-	var differences [2]image.Rectangle
-	const sentinel = 0x00ff00ff
-	for i := range 2 * captures {
-		s, err := newSurface(dx, dy)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if i%2 == 1 {
-			src := unsafe.Slice((*uint32)(s.bits), len(pixels))
-			for i := range src {
-				src[i] = sentinel
+	defer user32.NewProc("ReleaseDC").Call(w.handle, src)
+	create := gdi.NewProc("CreateCompatibleBitmap")
+	read := gdi.NewProc("GetDIBits")
+	info := bitmapInfo{Size: 40, Width: int32(dx), Height: -int32(dy), Planes: 1, Bits: 32}
+	dib := make([]uint32, dx*dy)
+	dst := make([]uint32, dx*dy)
+	key := func() [32]byte { return sha256.Sum256(unsafe.Slice((*byte)(unsafe.Pointer(&dst[0])), len(dst)*4)) }
+	names := []string{"DIB", "deselect", "readback"}
+	groups := make([]map[[32]byte]int, len(names))
+	times := make([][]time.Duration, len(names))
+	for i := range names {
+		groups[i] = map[[32]byte]int{}
+	}
+	var delayed, checked int
+	for i := range len(names) * captures {
+		mode := i % len(names)
+		start := time.Now()
+		var s *surface
+		var err error
+		var pixels []uint32
+		if mode == 2 {
+			s = &surface{}
+			s.dc, _, _ = createDC.Call(src)
+			s.bitmap, _, _ = create.Call(src, uintptr(dx), uintptr(dy))
+			s.old, _, _ = selectObject.Call(s.dc, s.bitmap)
+			if s.dc == 0 || s.bitmap == 0 || s.old == 0 || s.old == ^uintptr(0) {
+				s.close()
+				t.Fatal("invalid compatible bitmap")
 			}
+		} else {
+			s, err = newSurface(dx, dy)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pixels = unsafe.Slice((*uint32)(s.bits), len(dst))
 		}
 		ok, _, _ := printWindow.Call(w.handle, s.dc, 0)
 		gdiFlush.Call()
-		if ok == 0 || !resizeBGR(unsafe.Slice((*uint32)(s.bits), len(pixels)), dx, dy, pixels, dx, dy) {
+		if mode != 0 {
+			selectObject.Call(s.dc, s.old)
+			s.old = 0
+		}
+		if mode == 2 {
+			n, _, _ := read.Call(s.dc, s.bitmap, 0, uintptr(dy), uintptr(unsafe.Pointer(&dib[0])), uintptr(unsafe.Pointer(&info)), 0)
+			if int(n) != dy {
+				s.close()
+				t.Fatal("incomplete readback", n)
+			}
+			pixels = dib
+		}
+		if ok == 0 || !resizeBGR(pixels, dx, dy, dst, dx, dy) {
 			s.close()
 			t.Fatal("fixture did not draw")
 		}
-		s.close()
-		key := sha256.Sum256(unsafe.Slice((*byte)(unsafe.Pointer(&pixels[0])), len(pixels)*4))
-		if i == 0 {
-			baseline = slices.Clone(pixels)
-		} else if modes[i%2][key] == 0 && !slices.Equal(pixels, baseline) {
-			var changed, empty, white, seed int
-			for j, p := range pixels {
-				if p != baseline[j] {
-					changed++
-					switch p & 0xffffff {
-					case 0:
-						empty++
-					case 0xffffff:
-						white++
-					case sentinel:
-						seed++
-					}
-					x, y := j%dx, j/dx
-					differences[i%2] = differences[i%2].Union(image.Rect(x, y, x+1, y+1))
-				}
-			}
-			if len(modes[i%2]) < 6 {
-				t.Logf("Redraw delta seeded=%v changed=%d black=%d white=%d untouched=%d", i%2 == 1, changed, empty, white, seed)
+		times[mode] = append(times[mode], time.Since(start))
+		sum := key()
+		if mode == 0 && len(groups[mode]) > 0 && groups[mode][sum] < i/9 && checked < 20 {
+			// Diagnostic only. If bits change after return, they were
+			// still being written when the caller tried to use them.
+			checked++
+			time.Sleep(10 * time.Millisecond)
+			if resizeBGR(pixels, dx, dy, dst, dx, dy) && key() != sum {
+				delayed++
 			}
 		}
-		modes[i%2][key]++
+		s.close()
+		groups[mode][sum]++
 	}
-	for i, samples := range modes {
+	t.Logf("Late writes %d of %d outliers", delayed, checked)
+	for i, samples := range groups {
 		majority := 0
 		for _, n := range samples {
 			majority = max(majority, n)
 		}
-		t.Logf("Form capture seeded=%v n=%d distinct=%d largest group=%d delta=%v", i == 1, captures, len(samples), majority, differences[i])
+		slices.Sort(times[i])
+		t.Logf("Capture %s n=%d distinct=%d largest=%d median=%v p95=%v", names[i], captures, len(samples), majority, times[i][captures/2-1], times[i][(95*captures-1)/100])
 	}
 }
 
