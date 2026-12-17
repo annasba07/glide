@@ -171,7 +171,7 @@ func TestWindowsForm(t *testing.T) {
 	}
 	run := func(mode agent.Mode, text string) (agent.Result, time.Duration, error) {
 		start := time.Now()
-		res, err := agent.Run(ctx, w, nil, `fill "City" with "`+text+`"`, agent.Options{Mode: mode}, agent.Hooks{
+		res, err := agent.Run(ctx, w, nil, `fill "City" with "`+text+`"`, agent.Options{Mode: mode, Replan: true}, agent.Hooks{
 			Confirm: func(_ context.Context, e agent.Event) bool {
 				return e.Source == "field" && e.Label == "City" && e.Action != nil && e.Action.Text == text
 			},
@@ -184,11 +184,12 @@ func TestWindowsForm(t *testing.T) {
 		}
 		var times []time.Duration
 		var captureMS, planMS, verifyMS, dispatchMS int64
+		var refreshes int
 		for i := range 24 {
 			value := fmt.Sprintf("Kyōto %d", i)
 			res, elapsed, err := run(mode, value)
 			if err != nil {
-				t.Fatalf("%s trial %d: %v", mode, i, err)
+				t.Fatalf("%s trial %d: %v (%+v)", mode, i, err, res.Stats)
 			}
 			if mode == agent.Review {
 				if res.State != "done" || res.Stats.Verified != 1 {
@@ -201,6 +202,7 @@ func TestWindowsForm(t *testing.T) {
 			} else if res.State != "suggested" || readTestEdit(handle, 50) != "initial" {
 				t.Fatal("Guide altered the form")
 			}
+			refreshes += res.Stats.Refreshes
 			captureMS += res.Stats.CaptureMS
 			planMS += res.Stats.PlanMS
 			verifyMS += res.Stats.VerifyMS
@@ -210,6 +212,7 @@ func TestWindowsForm(t *testing.T) {
 		slices.Sort(times)
 		n := int64(len(times))
 		t.Logf("%s mean stage costs capture=%d plan=%d dispatch=%d verify=%d ms", mode, captureMS/n, planMS/n, dispatchMS/n, verifyMS/n)
+		t.Logf("%s replacement previews requested=%d", mode, refreshes)
 		t.Logf("%s Windows form n=%d median=%s p95=%s max=%s", mode, len(times), times[11], times[22], times[23])
 	}
 	runtime.KeepAlive(w)

@@ -45,7 +45,7 @@ jobs:
           GLIDE_TEST_FORM: ${{ runner.os == 'Windows' && '1' || '' }}
       # Do not benchmark the UI during parallel compiles, other window
       # fixtures, or a cold OCR model startup in the native test package.
-      - if: runner.os != 'Linux'
+      - if: "!cancelled() && runner.os != 'Linux'"
         name: Measure offline WebView interactions
         run: go test -v -count=1 -timeout=2m -tags purego,production -run '^TestPracticeWebView$' ./cmd/glide-desktop
         env:

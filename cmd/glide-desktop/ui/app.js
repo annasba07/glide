@@ -101,7 +101,16 @@ function sizeFrame() {
   if ($("lightbox").open) fit($("largeFrame"), $("lightbox").clientWidth - 40, $("lightbox").clientHeight - 40);
 }
 new ResizeObserver(sizeFrame).observe($("canvas"));
-image.onload = sizeFrame;
+let imageRevision = 0, displayedRevision = -1;
+image.onload = () => {
+  const revision = imageRevision;
+  sizeFrame();
+  // A preview which is already on screen does not need a second
+  // presentation delay on every approval for the same image.
+  afterPaint().then(() => {
+    if (revision === imageRevision && image.naturalWidth) displayedRevision = revision;
+  });
+};
 window.addEventListener("resize", sizeFrame);
 function magnify() {
   const large = $("largeFrame");
@@ -135,7 +144,10 @@ function showFrame(frame) {
   const src = "data:image/jpeg;base64," + frame.jpeg;
   // An identical, already decoded preview is common just before approval.
   // Assigning src again invalidates layout and schedules a new decode.
-  if (image.getAttribute("src") !== src || !image.naturalWidth) image.src = src;
+  if (image.getAttribute("src") !== src || !image.naturalWidth) {
+    imageRevision++;
+    image.src = src;
+  }
   image.alt = target.title + " preview";
   $("loading").hidden = true;
   $("frame").hidden = false;
@@ -150,6 +162,8 @@ function clearActivity(clearText = true) {
   $("timing").textContent = "";
   $("approval").hidden = $("summary").hidden = $("stats").hidden = true;
   $("stats").open = false;
+  $("stats").ontoggle = null;
+  $("stats").querySelector("dl").replaceChildren();
   $("heading").textContent = "New task";
   marker();
   report("");
@@ -159,6 +173,7 @@ function clearActivity(clearText = true) {
 async function preview(reset = false) {
   busy = true;
   $("frame").hidden = true;
+  imageRevision++;
   image.removeAttribute("src");
   $("loading").hidden = false;
   $("loading").textContent = "Preparing preview…";
@@ -338,17 +353,23 @@ function step(msg, wait) {
 // Never allow a user to approve against an older or undecoded preview.
 async function enableApproval(e) {
   const active = () => current?.id === e.id && pending === e.challenge;
+  const revision = imageRevision;
   try {
     if (!e.frameSequence || lastImage !== e.frameSequence) throw Error();
     await image.decode();
     if (!active()) return;
-    if (lastImage !== e.frameSequence || !image.naturalWidth) throw Error();
-    sizeFrame();
-    requestAnimationFrame(() => {
-      if (!active() || lastImage !== e.frameSequence) return;
-      $("approval").scrollIntoView({block:"nearest"});
+    if (lastImage !== e.frameSequence || revision !== imageRevision || !image.naturalWidth) throw Error();
+    const ready = () => {
+      if (!active() || lastImage !== e.frameSequence || revision !== imageRevision) return;
       $("approve").disabled = false;
-    });
+      $("approval").scrollIntoView({block:"nearest"});
+      current.timing.review ??= afterPaint();
+    };
+    if (displayedRevision === revision) ready();
+    else {
+      sizeFrame();
+      requestAnimationFrame(ready);
+    }
   } catch {
     if (active()) {
       report("The matching preview wasn’t available. Refresh and try again.");
@@ -407,6 +428,7 @@ function applyUpdate(e) {
         (e.source === "ocr" ? " Matched by on-device text recognition." :
           e.source === "vision" ? " This is a visual estimate. Verify the marked spot." : "");
       marker(e.action); step(""); break;
+    case "answer":
     case "unverified":
     case "ask":
     case "done": marker(); step(""); break;
@@ -414,10 +436,11 @@ function applyUpdate(e) {
 }
 on("update", applyUpdate);
 
-async function decide(allow) {
+async function decide(allow, event) {
   if (!pending || !current || (allow && $("approve").disabled)) return;
   const challenge = pending;
   const run = current;
+  run.timing.decision = {name:allow ? "Last approval" : "Decline", start:inputTime(event)};
   pending = null;
   clearInterval(countdown);
   $("heading").textContent = allow ? "Rechecking" : "Declining";
@@ -429,11 +452,11 @@ async function decide(allow) {
   } catch (e) { report(errorText(e)); }
 }
 // A double-click on the plan must not also approve its first action.
-$("approve").onclick = e => { if (e.detail <= 1) decide(true); };
+$("approve").onclick = e => { if (e.detail <= 1) decide(true, e); };
 $("approve").onkeydown = e => {
   if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
 };
-$("decline").onclick = () => decide(false);
+$("decline").onclick = e => decide(false, e);
 function duration(ms) {
   return ms >= 1000 ? (ms / 1000).toFixed(2) + " s" : ms === 0 ? "<1 ms" : ms + " ms";
 }
@@ -449,26 +472,16 @@ function finish(result) {
   if (s) {
     $("timing").textContent = duration(s.elapsedMs);
     $("stats").hidden = false;
-    const dl = $("stats").querySelector("dl");
-    dl.replaceChildren();
-    for (const [name,value] of [
-      ["Window captures", s.captures], ["Identical captures reused", s.reused],
-      ["Planner calls", s.requests], ["Actions applied", s.applied],
-      ["Verified changes", s.verified], ["New approvals requested", s.refreshes], ["Stale previews replanned", s.replans],
-      ["First proposal", duration(s.readyMs)], ["Waiting for approval", duration(s.approvalMs)],
-      ["Verification reads", duration(s.verifyMs)], ["Capture time", s.captureMs + " ms"], ["Planner time", s.planMs + " ms"],
-      ["Input time", s.dispatchMs + " ms"], ["Total including approval", s.elapsedMs + " ms"]
-    ]) dl.append(node("dt",name), node("dd",value));
     const timing = current?.timing;
-    if (timing) {
-      const row = node("dd", "Measuring…");
-      dl.append(node("dt","First UI response¹"), row);
-      timing.feedback.then(ms => { row.textContent = duration(ms); });
-      dl.append(node("dt", "Run to result¹"), node("dd", duration(Math.round(performance.now() - timing.start))));
-    }
+    if (timing) timing.result = previewPaint();
+    // Most runs never open the details. Keep building the table and
+    // formatting its measurements off the path to the visible result.
+    $("stats").ontoggle = () => {
+      if (!$("stats").open) return;
+      $("stats").ontoggle = null;
+      showStats(s, timing);
+    };
   }
-  if (result.state === "done" && current?.mode === "ask") $("heading").textContent = "Answer";
-  else if (result.state === "done" && result.plannerReply) $("heading").textContent = "Response";
   const box = $("summary");
   box.hidden = false;
   box.className = result.state === "error" ? "error" : result.state === "done" ? "" : "info";
@@ -481,18 +494,53 @@ function finish(result) {
   }
 }
 
-// Two animation callbacks bracket a paint opportunity. This measures
-// responsiveness without ever making work wait for a paint or a timer.
-function beginTiming() {
-  const start = performance.now();
-  const feedback = new Promise(resolve => requestAnimationFrame(() =>
-    requestAnimationFrame(() => resolve(Math.round(performance.now() - start)))));
-  return {start, feedback};
+function showStats(s, timing) {
+  const dl = $("stats").querySelector("dl");
+  dl.replaceChildren();
+  for (const [name,value] of [
+    ["Window captures", s.captures], ["Identical captures reused", s.reused],
+    ["Planner calls", s.requests], ["Actions applied", s.applied],
+    ["Verified changes", s.verified], ["New approvals requested", s.refreshes], ["Stale previews replanned", s.replans],
+    ["First proposal", duration(s.readyMs)], ["Waiting for approval", duration(s.approvalMs)],
+    ["Verification reads", duration(s.verifyMs)], ["Capture time", s.captureMs + " ms"], ["Planner time", s.planMs + " ms"],
+    ["Input time", s.dispatchMs + " ms"], ["Total including approval", s.elapsedMs + " ms"]
+  ]) dl.append(node("dt",name), node("dd",value));
+  if (!timing) return;
+  const measure = (label, promise, start = timing.start) => {
+    const row = node("dd", "Measuring…");
+    dl.append(node("dt", label + "¹"), row);
+    promise.then(end => {
+      row.textContent = end == null ? "Unavailable" : duration(Math.round(Math.max(0, end - start)));
+    });
+  };
+  measure("First UI response", timing.feedback);
+  if (timing.review) measure("Run to first review", timing.review);
+  if (timing.decision) measure(timing.decision.name + " to result", timing.result, timing.decision.start);
+  measure("Run to result", timing.result);
 }
 
-async function run() {
+// Two animation callbacks bracket a paint opportunity. The UI never
+// waits for this measurement to start the next operation.
+function afterPaint() {
+  return new Promise(resolve => requestAnimationFrame(() =>
+    requestAnimationFrame(() => resolve(performance.now()))));
+}
+async function previewPaint() {
+  const revision = imageRevision;
+  try {
+    await image.decode();
+    const end = await afterPaint();
+    return revision === imageRevision ? end : null;
+  } catch { return null; }
+}
+function inputTime(event) {
+  const now = performance.now();
+  // Some webviews use an epoch-based event timestamp.
+  return event?.timeStamp > 0 && event.timeStamp <= now ? event.timeStamp : now;
+}
+async function run(event) {
   if (busy || voice || $("run").disabled) return;
-  const timing = beginTiming();
+  const timing = {start:inputTime(event), feedback:afterPaint()};
   const prior = $("heading").textContent;
   $("heading").textContent = "Checking request…";
   globalThis.speechSynthesis?.cancel();
@@ -565,7 +613,7 @@ $("task").oninput = () => {
 $("task").onkeydown = e => {
   if (e.key === "Enter" && !e.isComposing) {
     e.preventDefault();
-    run();
+    run(e);
   }
 };
 $("clear").onclick = () => { clearActivity(); $("task").focus(); };
@@ -640,7 +688,7 @@ async function startVoice(hotkey = false) {
 }
 mic.onclick = () => startVoice();
 $("discard").onclick = discardVoice;
-function stop() {
+function stop(event) {
   globalThis.speechSynthesis?.cancel();
   if (voice) {
     discardVoice();
@@ -648,6 +696,7 @@ function stop() {
   }
   if (current && !current.stopping) {
     current.stopping = true;
+    current.timing.decision = {name:"Stop", start:inputTime(event)};
     clearInterval(countdown);
     $("heading").textContent = "Stopping…";
     $("timing").textContent = "";
@@ -662,7 +711,7 @@ window.addEventListener("keydown", e => {
   if (e.key === "Escape") {
     if (current || voice) {
       dialogs()?.close();
-      stop();
+      stop(e);
     } else globalThis.speechSynthesis?.cancel();
   }
   if (e.code === "KeyM" && e.shiftKey && (e.ctrlKey || e.metaKey) && !dialogs() && !e.repeat && !mic.disabled) {

@@ -570,8 +570,13 @@ func Run(ctx context.Context, target Target, planner Planner, task string, opts 
 			res.State, res.Message, res.PlannerReply = a.Op, a.Text, r.plannerReply
 			// An answer is useful, but a planner cannot attest to its own
 			// effects, even after a verified subtask or zero inputs.
-			if a.Op == "done" && r.plannerReply && (opts.Mode == Review || opts.Mode == Assist) {
-				res.State = "unverified"
+			if a.Op == "done" {
+				switch {
+				case r.plannerReply && (opts.Mode == Guide || opts.Mode == Ask):
+					res.State = "answer"
+				case r.plannerReply || res.Stats.Applied != res.Stats.Verified:
+					res.State = "unverified"
+				}
 			}
 			r.notify(res.State, &a)
 			return res, nil
@@ -617,6 +622,11 @@ func Run(ctx context.Context, target Target, planner Planner, task string, opts 
 				continue
 			}
 			res.State, res.Message = "done", "Verified the requested switch states."
+			if res.Stats.Applied != res.Stats.Verified {
+				// Verifying a later subtask cannot prove an earlier raw edit.
+				res.State = "unverified"
+				res.Message = "Switch states match. Check the result of the earlier input."
+			}
 			return res, nil
 		}
 		if final {

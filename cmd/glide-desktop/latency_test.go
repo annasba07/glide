@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 	"glide/internal/desktop"
 	"glide/internal/uitest"
 )
@@ -89,7 +90,7 @@ import {Events as TestEvents} from "/wails/runtime.js";
 		fmt.Printf("GLIDE_TIMINGS %s\n", b)
 		go app.Quit()
 	})
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
+	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name: "practice", Title: "Glide practice test", Width: 1032, Height: 672, URL: "/",
 		Frameless: runtime.GOOS == "windows",
 		Mac:       application.MacWindow{TitleBar: application.MacTitleBarHiddenInset, InvisibleTitleBarHeight: 43},
@@ -97,6 +98,10 @@ import {Events as TestEvents} from "/wails/runtime.js";
 			application.PermissionCamera: application.PermissionDeny, application.PermissionMicrophone: application.PermissionDeny,
 			application.PermissionGeolocation: application.PermissionDeny, application.PermissionNotifications: application.PermissionDeny,
 		},
+	})
+	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		window.Show()
+		window.Focus()
 	})
 	return app.Run()
 }

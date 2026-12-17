@@ -22,12 +22,14 @@ func TestPractice(t *testing.T) {
 		t.Run(tt.task, func(t *testing.T) {
 			list := practice.New()
 			mode := agent.Review
+			want := "done"
 			if tt.task == "What is left?" {
 				mode = agent.Ask
+				want = "answer"
 			}
 			res, err := agent.Run(t.Context(), list, list, tt.task, agent.Options{Mode: mode},
 				agent.Hooks{Confirm: func(context.Context, agent.Event) bool { return true }})
-			if err != nil || res.State != "done" || res.Stats.Applied != tt.n {
+			if err != nil || res.State != want || res.Stats.Applied != tt.n {
 				t.Fatalf("%+v %v", res, err)
 			}
 		})

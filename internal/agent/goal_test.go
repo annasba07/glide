@@ -362,3 +362,34 @@ func TestNamedClickFollowUpCannotRepeat(t *testing.T) {
 		t.Fatal(res, err, approvals, n)
 	}
 }
+
+func TestReadOnlyResponsesAreNotVerification(t *testing.T) {
+	for _, mode := range []Mode{Ask, Guide} {
+		d := panel()
+		p := propose(Action{Op: "done", Text: "Finished"})
+		r, err := Run(t.Context(), d, p, "Is it finished?", Options{Mode: mode}, Hooks{})
+		if err != nil || r.State != "answer" || !r.PlannerReply || d.applied != 0 {
+			t.Fatal(r, err)
+		}
+	}
+}
+
+func TestSwitchVerificationCannotCoverEarlierRawInput(t *testing.T) {
+	for _, change := range []string{"+Passport", "+Music"} {
+		d := panel()
+		goal, err := States(change)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := next(func(_ context.Context, r Request) (Action, error) {
+			if len(r.History) == 0 {
+				return Action{Op: "click", X: 280, Y: 235}, nil
+			}
+			return goal, nil
+		})
+		res, err := Run(t.Context(), d, p, "Click once and update another setting", Options{Mode: Review}, Hooks{Confirm: yes})
+		if err != nil || res.State != "unverified" || res.Stats.Applied != res.Stats.Verified+1 {
+			t.Fatal(change, res, err)
+		}
+	}
+}

@@ -62,7 +62,18 @@ async function run() {
   let error = "";
   try {
     await until(() => !$("frame").hidden && !$("refresh").disabled, "startup");
-    if (document.hidden) throw Error("WebView is hidden, no paint measurements available");
+    // Wails creates a hidden WebView2 and shows it at navigation completion.
+    if (document.hidden) await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(Error("WebView stayed hidden, no paint measurements available")), 8000);
+      function visible() {
+        if (document.hidden) return;
+        document.removeEventListener("visibilitychange", visible);
+        clearTimeout(timer);
+        resolve();
+      }
+      document.addEventListener("visibilitychange", visible);
+      visible();
+    });
     const n = typeof nativeReport === "function" ? 30 : Number(new URL(location.href).searchParams.get("trials"));
     for (let i = 0; i < n; i++) {
       for (const name of i%2 ? ["three","one"] : ["one","three"]) {
@@ -82,6 +93,16 @@ async function run() {
         samples.push(await tap(decision, decision, original));
       }
     }
+    const stats = $("stats");
+    stats.open = true;
+    await until(() => stats.querySelectorAll("dd").length > 0 &&
+      !stats.textContent.includes("Measuring"), "Run details");
+    for (const label of ["First UI response", "Run to first review", "Stop to result", "Run to result"]) {
+      const row = [...stats.querySelectorAll("dt")].find(e => e.textContent.startsWith(label));
+      if (!row || !/^[<]?[0-9]+(\.[0-9]+)? (ms|s)$/.test(row.nextElementSibling.textContent))
+        throw Error("Missing latency in Run details for " + label);
+    }
+    stats.open = false;
     // Measure idle two-frame cadence separately after all trials. Never
     // subtract it from a timing or discard a slow user interaction.
     for (let i = 0; i < 24; i++) {
