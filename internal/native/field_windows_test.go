@@ -148,7 +148,6 @@ func TestWindowsForm(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Run("CaptureCosts", func(t *testing.T) { profileWindow(t, w, f) })
-	t.Run("CompatibleBitmap", func(t *testing.T) { compareBitmap(t, w, f) })
 	t.Run("StableForm", func(t *testing.T) { comparePrints(t, w, f) })
 	for _, label := range []string{"Private", "Missing", "Repeated", "Disabled", "Read only"} {
 		if _, err := w.Fields(ctx, f, []string{label}); err == nil {
@@ -302,19 +301,26 @@ func comparePrints(t *testing.T, w *Window, f *agent.Frame) {
 	var stopped int
 	var history printHistory
 	for range captures {
-		s, err := newSurface(dx, dy)
+		s, err := w.formSurface(dx, dy)
 		if err != nil {
 			t.Fatal(err)
 		}
-		bits := unsafe.Slice((*byte)(s.bits), 4*dx*dy)
+		pixels := s.pixels(dx * dy)
+		bits := unsafe.Slice((*byte)(unsafe.Pointer(&pixels[0])), 4*dx*dy)
 		first := true
 		start := time.Now()
 		var firstKey [32]byte
 		result := history.read(t.Context(), bits, func() error {
-			if ok, _, _ := printWindow.Call(w.handle, s.dc, 0); ok == 0 {
-				return errMissing
+			err := s.readForm(dx, dy, pixels, func() error {
+				if ok, _, _ := printWindow.Call(w.handle, s.dc, 0); ok == 0 {
+					return errMissing
+				}
+				gdiFlush.Call()
+				return nil
+			})
+			if err != nil {
+				return err
 			}
-			gdiFlush.Call()
 			if first {
 				first = false
 				firstKey = sha256.Sum256(bits)
@@ -342,6 +348,9 @@ func comparePrints(t *testing.T, w *Window, f *agent.Frame) {
 		return count
 	}
 	t.Logf("Stable form n=%d first-outliers=%d settled-outliers=%d stopped=%d p95=%s", captures, captures-largest(raw), captures-stopped-largest(ready), stopped, times[(captures*95-1)/100])
+	if largest(ready) != captures {
+		t.Error("the unchanged form did not return the same confirmed bitmap on every observation")
+	}
 }
 
 // Separate the costs of native primitives on the same test-owned HWND.
@@ -389,67 +398,4 @@ func profileWindow(t *testing.T, w *Window, f *agent.Frame) {
 			t.Fatal(err)
 		}
 	})
-}
-
-// Compare drawing into a device-dependent bitmap on the same disposable
-// form. The fixture's DC supplies the format only. The only source of
-// pixels is PrintWindow for the test's child process.
-func compareBitmap(t *testing.T, w *Window, f *agent.Frame) {
-	defer physicalPixels()()
-	width, height := f.Screen.Dx(), f.Screen.Dy()
-	ref, _, _ := user32.NewProc("GetDC").Call(w.handle)
-	if ref == 0 {
-		t.Fatal("no fixture context")
-	}
-	defer user32.NewProc("ReleaseDC").Call(w.handle, ref)
-	dc, _, _ := createDC.Call(ref)
-	if dc == 0 {
-		t.Fatal("no test context")
-	}
-	defer deleteDC.Call(dc)
-	bm, _, _ := gdi.NewProc("CreateCompatibleBitmap").Call(ref, uintptr(width), uintptr(height))
-	if bm == 0 {
-		t.Fatal("no compatible bitmap")
-	}
-	defer deleteObject.Call(bm)
-	data := make([]uint32, width*height)
-	read, erase := gdi.NewProc("GetDIBits"), gdi.NewProc("PatBlt")
-	var times, draws []time.Duration
-	hashes := map[[32]byte]int{}
-	matched, common := 0, 0
-	const n = 100
-	for range n {
-		begin := time.Now()
-		old, _, _ := selectObject.Call(dc, bm)
-		if old == 0 || old == ^uintptr(0) {
-			t.Fatal("select failed")
-		}
-		clearOK, _, _ := erase.Call(dc, 0, 0, uintptr(width), uintptr(height), 0x42) // BLACKNESS
-		start := time.Now()
-		ok, _, _ := printWindow.Call(w.handle, dc, 0)
-		gdiFlush.Call()
-		draws = append(draws, time.Since(start))
-		restored, _, _ := selectObject.Call(dc, old)
-		if clearOK == 0 || ok == 0 || restored != bm {
-			t.Fatal("invalid test draw")
-		}
-		info := bitmapInfo{Size: 40, Width: int32(width), Height: -int32(height), Planes: 1, Bits: 32}
-		got, _, _ := read.Call(dc, bm, 0, uintptr(height), uintptr(unsafe.Pointer(&data[0])), uintptr(unsafe.Pointer(&info)), 0)
-		if int(got) != height {
-			t.Fatal("incomplete scanlines")
-		}
-		times = append(times, time.Since(begin))
-		for i, c := range data {
-			data[i] = rgba(c)
-		}
-		key := sha256.Sum256(unsafe.Slice((*byte)(unsafe.Pointer(&data[0])), len(data)*4))
-		hashes[key]++
-		common = max(common, hashes[key])
-		if key == sha256.Sum256(f.Pixels().Pix) {
-			matched++
-		}
-	}
-	slices.Sort(draws)
-	slices.Sort(times)
-	t.Logf("Compatible draw n=%d matching-preview=%d outliers=%d print-p50=%s total-p50=%s total-p95=%s", n, matched, n-common, draws[49], times[49], times[94])
 }

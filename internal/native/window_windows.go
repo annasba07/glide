@@ -34,6 +34,13 @@ var (
 	getAffinity     = user32.NewProc("GetWindowDisplayAffinity")
 	errBlank        = errors.New("window returned a blank or protected image")
 	gdiFlush        = gdi.NewProc("GdiFlush")
+	getDC           = user32.NewProc("GetDC")
+	releaseDC       = user32.NewProc("ReleaseDC")
+	createBitmap    = gdi.NewProc("CreateCompatibleBitmap")
+	readBitmap      = gdi.NewProc("GetDIBits")
+	eraseBitmap     = gdi.NewProc("PatBlt")
+	saveDC          = gdi.NewProc("SaveDC")
+	restoreDC       = gdi.NewProc("RestoreDC")
 )
 
 func physicalPixels() func() {
@@ -144,14 +151,76 @@ func newSurface(w, h int) (*surface, error) {
 	}
 	return s, nil
 }
+
+// A classic form can render faster into a device-dependent bitmap.
+// The window DC supplies the bitmap format only. It is never copied or
+// used to read pixels. Release it before calling the window procedure.
+func (w *Window) formSurface(width, height int) (*surface, error) {
+	ref, _, _ := getDC.Call(w.handle)
+	if ref != 0 {
+		s := &surface{}
+		s.dc, _, _ = createDC.Call(ref)
+		s.bitmap, _, _ = createBitmap.Call(ref, uintptr(width), uintptr(height))
+		releaseDC.Call(w.handle, ref)
+		if s.dc != 0 && s.bitmap != 0 {
+			return s, nil
+		}
+		s.close()
+	}
+	// A device-independent bitmap can still run the same draw checks.
+	return newSurface(width, height)
+}
+
+func (s *surface) pixels(count int) []uint32 {
+	if s.bits == nil {
+		return make([]uint32, count)
+	}
+	return unsafe.Slice((*uint32)(s.bits), count)
+}
+
+// Restore the original DC state, including clipping and the selected
+// bitmap, before each explicit readback. Never accept partial scanlines.
+func (s *surface) readForm(width, height int, pixels []uint32, draw func() error) error {
+	if s.bits != nil {
+		return draw()
+	}
+	saved, _, _ := saveDC.Call(s.dc)
+	if saved == 0 {
+		return errors.New("cannot save the form capture context")
+	}
+	old, _, _ := selectObject.Call(s.dc, s.bitmap)
+	var err error
+	if old == 0 || old == ^uintptr(0) {
+		err = errors.New("cannot select the form bitmap")
+	} else if ok, _, _ := eraseBitmap.Call(s.dc, 0, 0, uintptr(width), uintptr(height), 0x42); ok == 0 { // BLACKNESS
+		err = errors.New("cannot clear the form bitmap")
+	} else {
+		err = draw()
+	}
+	if ok, _, _ := restoreDC.Call(s.dc, saved); ok == 0 {
+		return errors.New("cannot restore the form capture context")
+	}
+	if err != nil {
+		return err
+	}
+	info := bitmapInfo{Size: 40, Width: int32(width), Height: -int32(height), Planes: 1, Bits: 32}
+	got, _, _ := readBitmap.Call(s.dc, s.bitmap, 0, uintptr(height), uintptr(unsafe.Pointer(&pixels[0])), uintptr(unsafe.Pointer(&info)), 0)
+	if int(got) != height {
+		return errors.New("incomplete form bitmap")
+	}
+	return nil
+}
+
 func (s *surface) close() {
 	if s.old != 0 && s.old != ^uintptr(0) {
 		selectObject.Call(s.dc, s.old)
 	}
+	if s.dc != 0 {
+		deleteDC.Call(s.dc)
+	}
 	if s.bitmap != 0 {
 		deleteObject.Call(s.bitmap)
 	}
-	deleteDC.Call(s.dc)
 }
 
 // PrintWindow can block in another app's window procedure. Keep at most one
@@ -220,7 +289,15 @@ func (w *Window) render(ctx context.Context, edge int, retry bool) (*agent.Frame
 	if ok, _, _ := getAffinity.Call(w.handle, uintptr(unsafe.Pointer(&affinity))); ok != 0 && affinity != 0 {
 		return nil, errors.New("the target window is protected from capture")
 	}
-	src, err := newSurface(area.Dx(), area.Dy())
+	// Limit the comparison bitmap to 16 MiB. Larger or custom windows
+	// use the full-content compositor path.
+	dx, dy := area.Dx(), area.Dy()
+	classic := !retry && dx*dy <= 4<<20 && len(w.classicEdits()) != 0
+	create := newSurface
+	if classic {
+		create = w.formSurface
+	}
+	src, err := create(dx, dy)
 	if err != nil {
 		return nil, err
 	}
@@ -243,14 +320,16 @@ func (w *Window) render(ctx context.Context, edge int, retry bool) (*agent.Frame
 		}
 		return nil
 	}
-	// Bound the comparison scratch space to 16 MiB. Larger windows
-	// continue through the full-content compositor path.
-	if !retry && area.Dx()*area.Dy() <= 4<<20 && len(w.classicEdits()) != 0 {
+	srcPixels := src.pixels(dx * dy)
+	if classic {
 		flags = 0
 		if area != lastArea {
 			history = nil
 		}
-		err = history.read(ctx, unsafe.Slice((*byte)(src.bits), 4*area.Dx()*area.Dy()), draw)
+		bits := unsafe.Slice((*byte)(unsafe.Pointer(&srcPixels[0])), 4*dx*dy)
+		err = history.read(ctx, bits, func() error {
+			return src.readForm(dx, dy, srcPixels, draw)
+		})
 	} else {
 		history = nil
 		err = draw()
@@ -272,7 +351,6 @@ func (w *Window) render(ctx context.Context, edge int, retry bool) (*agent.Frame
 		store = &w.state.frames
 	}
 	pixels := store.acquire(width, height)
-	srcPixels := unsafe.Slice((*uint32)(src.bits), area.Dx()*area.Dy())
 	dst := unsafe.Slice((*uint32)(unsafe.Pointer(&pixels.Pix[0])), width*height)
 	if !resizeBGR(srcPixels, area.Dx(), area.Dy(), dst, width, height) {
 		return nil, errBlank

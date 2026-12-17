@@ -194,6 +194,8 @@ func TestPracticeWebView(t *testing.T) {
 	phases := make(map[string][]int64)
 	var r uitest.Report
 	var strip []uitest.Strip
+	var lastApproval int64
+	lastApplied := int64(-1)
 	for line := range strings.Lines(string(output)) {
 		if _, data, ok := strings.Cut(line, "GLIDE_STRIP "); ok {
 			if err = json.NewDecoder(bytes.NewBufferString(data)).Decode(&strip); err != nil {
@@ -206,6 +208,17 @@ func TestPracticeWebView(t *testing.T) {
 			var publish, dispatch, capture, work int64
 			if _, err := fmt.Sscan(data, &stage, &n, &publish, &dispatch, &capture, &work); err != nil {
 				t.Fatal(err)
+			}
+			if stage == "applied" {
+				phases["pre-edit capture"] = append(phases["pre-edit capture"], (capture-lastApproval)*1000)
+				lastApplied = capture
+			}
+			if stage == "observed" || stage == "approval" && lastApplied >= 0 {
+				phases["post-edit capture"] = append(phases["post-edit capture"], (capture-lastApplied)*1000)
+				lastApplied = -1
+			}
+			if stage == "approval" {
+				lastApproval = capture
 			}
 			if stage == "observed" {
 				for label, v := range map[string]int64{"dispatch": dispatch, "capture": capture, "work": work} {
