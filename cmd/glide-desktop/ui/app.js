@@ -554,9 +554,10 @@ async function run(event) {
   report("");
   updateControls();
   try {
-    // Offline practice cannot share or control anything. Run validates
-    // the request and exact consent again in Go, including this path.
-    const route = d.window === practice && !d.useModel ?
+    // Offline practice and Guide without a model cannot share data
+    // or send OS input. Run still validates the route and consent in Go.
+    const offline = (d.window === practice && !d.useModel) || (d.mode === "guide" && !d.provider.model);
+    const route = offline ?
       {destination:"", control:false} : await call("Check", d);
     d.destination = route.destination;
     d.allowControl = route.control;

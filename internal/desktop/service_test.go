@@ -67,6 +67,9 @@ func TestPracticeAndApproval(t *testing.T) {
 		}
 		if u.Stage == "approval" {
 			challenges++
+			if u.Image == nil || u.FrameSequence != u.Sequence {
+				t.Error("first offline approval must carry the exact preview")
+			}
 			if u.Challenge == "" || s.Decide("other", u.Challenge, true) || s.Decide(u.ID, "invalid", true) {
 				t.Error("stale approval accepted")
 			}

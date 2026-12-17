@@ -21,18 +21,28 @@ const (
 	rowHeight = 94
 )
 
+var start = [len(names)]bool{true, false, false, true, false}
 var names = [...]string{"Passport", "Headphones", "Camera", "Travel adapter", "Sunglasses"}
 var categories = [...]string{"Documents", "Tech", "Tech", "Essentials", "Accessories"}
 
 type List struct {
-	mu     sync.Mutex
-	packed [len(names)]bool
-	frame  *agent.Frame
-	edge   int
+	mu      sync.Mutex
+	packed  [len(names)]bool
+	frame   *agent.Frame
+	initial *agent.Frame
+	edge    int
 }
 
 func New() *List {
-	return &List{packed: [len(names)]bool{true, false, false, true, false}}
+	return &List{packed: start}
+}
+
+// Reset restores the immutable starting image for this practice list.
+// No user content or native screenshot can enter this cache.
+func (l *List) Reset() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.packed, l.frame, l.edge = start, l.initial, agent.DefaultEdge
 }
 
 // Apply commits the entire change under the same lock as Capture.
@@ -58,6 +68,9 @@ func (l *List) Capture(ctx context.Context, edge int) (*agent.Frame, error) {
 	l.edge = edge
 	f, err := agent.NewFrame(pixels, area)
 	l.frame = f
+	if l.initial == nil && edge == agent.DefaultEdge && l.packed == start {
+		l.initial = f
+	}
 	return f, err
 }
 

@@ -206,7 +206,7 @@ func (s *Service) Preview(parent context.Context, id string, reset bool) (*Image
 	var target agent.Target
 	if id == Practice {
 		if reset {
-			s.list = practice.New()
+			s.list.Reset()
 		}
 		target = s.list
 	} else {
@@ -334,6 +334,15 @@ func (s *Service) Run(parent context.Context, d Start) (Report, error) {
 				return
 			}
 			if !coalesce {
+				// Synchronous practice resolves these steps in memory. The
+				// preview should travel with the approval itself, not in a
+				// separate earlier event that may arrive after the challenge.
+				if sim && !d.UseModel {
+					switch e.Stage {
+					case "capture", "locating", "planning", "checking", "verifying":
+						return
+					}
+				}
 				s.notify(update(e))
 				return
 			}

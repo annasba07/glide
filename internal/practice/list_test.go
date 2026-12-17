@@ -83,3 +83,34 @@ func verifyVision(t *testing.T, task, expected string, actions int) {
 		t.Fatal(fmt.Sprintf("incorrect final list or action count: %+v", res))
 	}
 }
+
+func TestPracticeResetRetainsOnlyStartingFrame(t *testing.T) {
+	l := practice.New()
+	l.Reset()
+	ctx := t.Context()
+	first, err := l.Capture(ctx, agent.DefaultEdge)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Apply(ctx, first, agent.Action{Op: "click", X: 65, Y: 647}); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := l.Capture(ctx, agent.DefaultEdge)
+	if err != nil || changed.Equal(first) {
+		t.Fatal("missing change", err)
+	}
+	l.Reset()
+	after, err := l.Capture(ctx, agent.DefaultEdge)
+	if err != nil || after != first || after.Equal(changed) {
+		t.Fatal("reset frame mismatch", err)
+	}
+	small, err := l.Capture(ctx, 640)
+	if err != nil || small.Pixels.Bounds().Dx() != 640 || small.Equal(after) {
+		t.Fatal("wrong edge", err)
+	}
+	l.Reset()
+	after, err = l.Capture(ctx, agent.DefaultEdge)
+	if err != nil || after != first {
+		t.Fatal("reset reused resized preview", err)
+	}
+}
