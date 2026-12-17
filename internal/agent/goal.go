@@ -239,18 +239,27 @@ func (p *switchPlan) check(ctx context.Context, t Target, f *Frame, after bool) 
 	if err != nil {
 		return err
 	}
-	if after {
-		p.expect[p.indices[p.cursor]].On = p.changes[p.cursor].On
-	}
-	if !slices.Equal(p.expect, actual) {
-		if after {
-			return ErrEffect
+	if !after {
+		if !slices.Equal(p.expect, actual) {
+			return ErrStale
 		}
-		return ErrStale
+		return nil
 	}
-	if after {
-		p.cursor++
+	// Only the exact previous state can still be in flight. Any other
+	// difference fails immediately, even if the target switch changed.
+	if slices.Equal(p.expect, actual) {
+		return errPending
 	}
+	i := p.indices[p.cursor]
+	if len(actual) != len(p.expect) || actual[i].On != p.changes[p.cursor].On {
+		return ErrEffect
+	}
+	actual[i].On = p.expect[i].On
+	if !slices.Equal(p.expect, actual) {
+		return ErrEffect
+	}
+	p.expect[i].On = p.changes[p.cursor].On
+	p.cursor++
 	return nil
 }
 

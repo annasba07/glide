@@ -24,7 +24,17 @@ func TestPreview(t *testing.T) {
 	if os.Getenv("GLIDE_UI_PREVIEW") != "1" {
 		t.Skip("set GLIDE_UI_PREVIEW=1 for browser UI testing")
 	}
-	mux := http.NewServeMux()
+	server, stop := practiceServer(t, http.NewServeMux())
+	fmt.Println("Practice preview", server.URL)
+	select {
+	case <-stop:
+	case <-time.After(20 * time.Minute):
+	case <-t.Context().Done():
+	}
+}
+
+func practiceServer(t *testing.T, mux *http.ServeMux) (*httptest.Server, <-chan struct{}) {
+	t.Helper()
 	mux.Handle("/", http.FileServer(http.Dir("../../cmd/glide-desktop/ui")))
 	mux.HandleFunc("/wails/runtime.js", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFile(w, r, "testdata/runtime.js")
@@ -115,12 +125,7 @@ func TestPreview(t *testing.T) {
 		mux.ServeHTTP(w, r)
 	}))
 	server.Start()
-	defer server.Close()
-	defer s.Stop()
-	fmt.Println("Practice preview", server.URL)
-	select {
-	case <-stop:
-	case <-time.After(20 * time.Minute):
-	case <-t.Context().Done():
-	}
+	t.Cleanup(server.Close)
+	t.Cleanup(s.Stop)
+	return server, stop
 }

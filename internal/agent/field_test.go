@@ -1,0 +1,202 @@
+package agent
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"image"
+	"strings"
+	"testing"
+)
+
+type form struct {
+	fake
+	controls  []Field
+	writes    []string
+	inject    string
+	readCount int
+}
+
+func digest(value string) [32]byte { return sha256.Sum256([]byte(value)) }
+
+func newForm() *form {
+	return &form{controls: []Field{
+		{Label: "City", Identity: "f1", Bounds: image.Rect(0, 0, 7, 2), Digest: digest("old value")},
+		{Label: "Name", Identity: "f2", Bounds: image.Rect(0, 2, 7, 4), Digest: digest("")},
+		{Label: "Item", Identity: "f3", Bounds: image.Rect(0, 5, 7, 7), Digest: digest("Camera")},
+	}}
+}
+
+func (d *form) Synchronous() bool { return true }
+func (d *form) Fields(ctx context.Context, f *Frame, labels []string) ([]Field, error) {
+	d.readCount++
+	var result []Field
+	for _, label := range labels {
+		for _, field := range d.controls {
+			if strings.EqualFold(label, field.Label) {
+				result = append(result, field)
+			}
+		}
+	}
+	return result, ctx.Err()
+}
+func (d *form) ReplaceField(ctx context.Context, f *Frame, expected Field, value string) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	for i, el := range d.controls {
+		if el != expected {
+			continue
+		}
+		d.writes = append(d.writes, el.Label)
+		d.version++
+		d.controls[i].Digest = digest(value)
+		switch d.inject {
+		case "ignore":
+			d.controls[i].Digest = el.Digest
+		case "other":
+			d.controls[1].Digest = digest("autofill")
+		case "trim":
+			d.controls[i].Digest = digest(strings.TrimSpace(value))
+		case "swap":
+			d.controls[i].Identity = "replaced"
+		case "removed":
+			d.controls = d.controls[:1]
+		case "interrupted":
+			return context.Canceled
+		}
+		return nil
+	}
+	return ErrStale
+}
+
+const formTask = `fill "City" with " 京都 " then fill "Name" with "New then later" then fill "Item" with "Camera"`
+
+func TestNamedEditsLocalOnly(t *testing.T) {
+	for _, mode := range []Mode{Assist, Review, Guide} {
+		d := newForm()
+		prompts := 0
+		res, err := Run(t.Context(), d, next(func(context.Context, Request) (Action, error) {
+			t.Fatal("field data sent to provider")
+			return Action{}, ErrInvalid
+		}), formTask, Options{Mode: mode}, Hooks{
+			Confirm: func(_ context.Context, e Event) bool {
+				prompts++
+				if e.Step != prompts || e.Action == nil || e.Action.Op != "fill" || e.Label != e.Action.Field || e.Source != "field" || e.LocalSteps != 3 || e.Frame == nil {
+					t.Fatalf("bad edit preview %+v", e)
+				}
+				return true
+			},
+			Notify: func(e Event) {
+				data, _ := json.Marshal(e)
+				if strings.Contains(string(data), "old value") || strings.Contains(string(data), "f1") {
+					t.Fatal("exposed old value or identity")
+				}
+			},
+		})
+		if err != nil || res.Stats.Requests != 0 || d.applied != 0 {
+			t.Fatal(res, err)
+		}
+		if mode == Guide {
+			if res.State != "suggested" || prompts != 0 || len(d.writes) != 0 || res.Message != `fill "City" with " 京都 "` {
+				t.Fatal(res, prompts, d.writes)
+			}
+			continue
+		}
+		if res.State != "done" || prompts != 2 || res.Stats.Verified != 2 || res.Stats.Applied != 2 || strings.Join(d.writes, ",") != "City,Name" ||
+			d.controls[0].Digest != digest(" 京都 ") || d.controls[1].Digest != digest("New then later") || d.controls[2].Digest != digest("Camera") {
+			t.Fatal(res, prompts, d.writes)
+		}
+		again, err := Run(t.Context(), d, nil, formTask, Options{Mode: mode}, Hooks{})
+		if err != nil || again.State != "done" || again.Stats.Applied != 0 || len(d.writes) != 2 {
+			t.Fatal(again, err)
+		}
+	}
+}
+
+func TestFieldGuards(t *testing.T) {
+	for _, scenario := range []string{"missing", "duplicate", "hidden", "no identity", "clip", "overlap", "move", "identity", "alias", "concurrent", "screen", "unsupported", "denied", "stopped"} {
+		t.Run(scenario, func(t *testing.T) {
+			d := newForm()
+			var target Target = d
+			switch scenario {
+			case "missing":
+				d.controls = d.controls[:2]
+			case "duplicate":
+				d.controls = append(d.controls, d.controls[0])
+			case "hidden":
+				d.controls[0].Bounds = image.Rectangle{}
+			case "no identity":
+				d.controls[0].Identity = ""
+			case "clip":
+				d.controls[0].Bounds = image.Rect(0, 0, 9, 9)
+			case "overlap":
+				d.controls[1].Bounds = d.controls[0].Bounds
+			case "alias":
+				d.controls[1].Identity = d.controls[0].Identity
+			case "unsupported":
+				target = &d.fake
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			res, err := Run(ctx, target, nil, formTask, Options{Mode: Assist}, Hooks{Confirm: func(_ context.Context, e Event) bool {
+				switch scenario {
+				case "move":
+					d.controls[1].Bounds = d.controls[1].Bounds.Add(image.Pt(1, 0))
+				case "identity":
+					d.controls[0].Identity = "other"
+				case "screen":
+					d.version++
+				case "concurrent":
+					d.controls[2].Digest = digest("changed while waiting")
+				case "stopped":
+					cancel()
+				case "denied":
+					return false
+				default:
+					t.Fatal("failed to preflight")
+				}
+				return true
+			}})
+			if err == nil || len(d.writes) != 0 || d.applied != 0 || res.State == "done" {
+				t.Fatal(res, err, d.writes)
+			}
+		})
+	}
+}
+
+func TestFieldEffectsStopOnMismatch(t *testing.T) {
+	for _, inject := range []string{"ignore", "other", "swap", "trim", "removed", "interrupted"} {
+		t.Run(inject, func(t *testing.T) {
+			d := newForm()
+			d.inject = inject
+			res, err := Run(t.Context(), d, nil, formTask, Options{Mode: Review, Replan: true}, Hooks{Confirm: yes})
+			if err == nil || res.State == "done" || len(d.writes) != 1 || d.applied != 0 || res.Stats.Verified != 0 || res.Stats.Replans != 0 {
+				t.Fatal(res, err, d.writes)
+			}
+		})
+	}
+}
+
+func TestFillGrammar(t *testing.T) {
+	for _, bad := range []string{"fill", "fill City with secret", `fill "" with "new"`, `fill "name" with ""`, `fill "City" "Kyoto"`, `fill "A" with "one" then fill "a" with "two"`, `fill "A" with "one" then click OK`, `type "one" then fill "Test" with "two"`, `fill "A" with "x" and send`, `fill "a" with "a\n"`, `fill "one" with "bad\ud800"`, `fill "a" with "` + strings.Repeat("x", MaxText+1) + `"`} {
+		if _, err := Commands(bad, Review); err == nil {
+			t.Fatalf("did not fail locally %q", bad)
+		}
+	}
+	d := newForm()
+	a := Action{Op: "fill", Field: "City", Text: "x"}
+	if _, err := Run(t.Context(), d, propose(a), "go", Options{Mode: Review}, Hooks{Confirm: yes}); !errors.Is(err, ErrInvalid) || len(d.writes) != 0 {
+		t.Fatal("model field edit", err)
+	}
+	if _, err := ParseProposal(`{"op":"fill","field":"City","text":"x"}`); err == nil {
+		t.Fatal("model field proposal allowed")
+	}
+	if _, err := json.Marshal(d.controls); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := json.Marshal(d.controls[0]); string(data) != "{}" {
+		t.Fatal("field data serialized")
+	}
+}

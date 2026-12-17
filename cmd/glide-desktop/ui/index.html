@@ -40,7 +40,7 @@
     </section>
     <section id="panel" aria-label="Task controls">
       <div class="intro">
-        <div class="title"><h1 id="heading">New task</h1><button class="subtle" id="clear" hidden><i data-icon="plus"></i>New task</button></div>
+        <div class="title"><h1 id="heading" aria-live="polite" aria-atomic="true">New task</h1><button class="subtle" id="clear" hidden><i data-icon="plus"></i>New task</button></div>
         <p id="hint">Try Glide on the packing list, or choose a window from your desktop.</p>
       </div>
       <div id="composer">
@@ -69,7 +69,7 @@
           <p id="command" dir="ltr"></p>
           <div class="buttons"><button class="secondary" id="decline">Decline</button><button class="primary" id="approve">Allow once</button></div>
         </div>
-        <details id="stats" hidden><summary>Run details</summary><dl></dl></details>
+        <details id="stats" hidden><summary>Run details</summary><dl></dl><p class="note">¹ UI response uses two animation frames to estimate the first paint. Run to result includes preflight and any time you spent reviewing before the result appeared.</p></details>
       </div>
       <div id="keys"><span id="shortcut" hidden><kbd id="combo"></kbd> Open Glide</span><span><kbd>Esc</kbd> Stop</span></div>
     </section>

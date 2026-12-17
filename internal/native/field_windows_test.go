@@ -1,0 +1,203 @@
+//go:build windows
+
+package native
+
+import (
+	"bufio"
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"os"
+	"os/exec"
+	"runtime"
+	"slices"
+	"testing"
+	"time"
+	"unsafe"
+
+	"glide/internal/agent"
+	"golang.org/x/sys/windows"
+)
+
+// A separate process exercises enumeration, process scoping, cross-process
+// UI Automation and readback. This runs only on a disposable Windows desktop.
+// It never calls SendInput, opens user documents or takes a desktop screenshot.
+func TestFormSubprocess(t *testing.T) {
+	if os.Getenv("GLIDE_TEST_FORM") != "1" || os.Getenv("GLIDE_FORM_CHILD") != "1" {
+		t.Skip("fixture helper")
+	}
+	defer physicalPixels()()
+	class, _ := windows.UTF16PtrFromString("GlideEditFixture")
+	instance, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("GetModuleHandleW").Call(0)
+	wc := struct {
+		style                              uint32
+		proc                               uintptr
+		clsExtra, wndExtra                 int32
+		instance, icon, cursor, background uintptr
+		menuName, className                *uint16
+	}{proc: fixtureProc, instance: instance, className: class}
+	if ok, _, _ := user32.NewProc("RegisterClassW").Call(uintptr(unsafe.Pointer(&wc))); ok == 0 {
+		t.Fatal("class registration")
+	}
+	defer user32.NewProc("UnregisterClassW").Call(uintptr(unsafe.Pointer(class)), instance)
+	create := user32.NewProc("CreateWindowExW")
+	createChild := func(parent uintptr, kind, text string, style, x, y, width, height, id uintptr) uintptr {
+		name, _ := windows.UTF16PtrFromString(kind)
+		value, _ := windows.UTF16PtrFromString(text)
+		h, _, err := create.Call(0, uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(value)), style, x, y, width, height, parent, id, instance, 0)
+		if h == 0 {
+			t.Fatal(kind, err)
+		}
+		return h
+	}
+	// The intentionally static WM_PRINT bitmap cannot prove a form edit.
+	// Only fresh UIA values can. The normal child windows are real EDITs.
+	h := createChild(0, "GlideEditFixture", "Glide controlled form", 0x90c80000, 12, 12, 940, 400, 0)
+	defer user32.NewProc("DestroyWindow").Call(h)
+	var first uintptr
+	for i, label := range []string{"City", "Trip", "Private", "Disabled", "Read only", "Repeated", "Repeated"} {
+		y := uintptr(10 + i*45)
+		createChild(h, "STATIC", label, 0x50000000, 20, y, 110, 28, uintptr(20+i))
+		style := uintptr(0x50810000)
+		switch i {
+		case 2:
+			style |= 0x20 // ES_PASSWORD
+		case 3:
+			style |= 0x08000000 // WS_DISABLED
+		case 4:
+			style |= 0x0800 // ES_READONLY
+		}
+		child := createChild(h, "EDIT", "initial", style, 136, y, 300, 28, uintptr(50+i))
+		if i == 0 {
+			first = child
+		}
+	}
+	user32.NewProc("UpdateWindow").Call(h)
+	setForeground.Call(h)
+	user32.NewProc("SetFocus").Call(first)
+	windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmFlush").Call()
+	fmt.Printf("ready %x\n", h)
+	get := user32.NewProc("GetMessageW")
+	dispatch := user32.NewProc("DispatchMessageW")
+	for {
+		var msg struct {
+			window  uintptr
+			kind    uint32
+			w, l    uintptr
+			time    uint32
+			x, y    int32
+			private uint32
+		}
+		ok, _, _ := get.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
+		if int32(ok) <= 0 || msg.kind == 0x8001 {
+			return
+		}
+		dispatch.Call(uintptr(unsafe.Pointer(&msg)))
+	}
+}
+
+func TestWindowsForm(t *testing.T) {
+	if os.Getenv("GLIDE_TEST_FORM") != "1" {
+		t.Skip("set GLIDE_TEST_FORM=1 only on a disposable desktop")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	child := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestFormSubprocess$")
+	child.Env = append(os.Environ(), "GLIDE_FORM_CHILD=1")
+	stdout, err := child.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	child.Stderr = os.Stderr
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	var handle uintptr
+	defer func() {
+		if handle != 0 {
+			user32.NewProc("PostMessageW").Call(handle, 0x8001, 0, 0)
+		} else {
+			cancel()
+		}
+		_ = child.Wait()
+	}()
+	line, err := bufio.NewReader(stdout).ReadString('\n')
+	if err != nil {
+		t.Fatal("child", err)
+	}
+	if _, err := fmt.Sscanf(line, "ready %x", &handle); err != nil || handle == 0 {
+		t.Fatal(line, err)
+	}
+	id := makeWindow(handle, uint32(child.Process.Pid), "").ID
+	for i := 0; i < 16; i++ {
+		windows, err := Windows(ctx)
+		if err != nil || !slices.ContainsFunc(windows, func(w Window) bool { return w.ID == id }) {
+			t.Fatalf("fixture not enumerated on pass %d: %v", i, err)
+		}
+	}
+	w, err := Open(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	f, err := w.Capture(ctx, agent.DefaultEdge)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, label := range []string{"Private", "Missing", "Repeated", "Disabled", "Read only"} {
+		if _, err := w.Fields(ctx, f, []string{label}); err == nil {
+			t.Errorf("field %s must be blocked", label)
+		}
+	}
+	initial, err := w.Fields(ctx, f, []string{"City", "Trip"})
+	if err != nil || len(initial) != 2 || initial[0].Digest != sha256.Sum256([]byte("initial")) {
+		t.Fatal("read editable fields", err)
+	}
+	if windows.GetForegroundWindow() != windows.HWND(handle) {
+		t.Log("fixture is not foreground on this runner, exercising read-only lookup and proposal timing")
+	}
+	run := func(mode agent.Mode, text string) (agent.Result, time.Duration, error) {
+		start := time.Now()
+		res, err := agent.Run(ctx, w, nil, `fill "City" with "`+text+`"`, agent.Options{Mode: mode}, agent.Hooks{
+			Confirm: func(_ context.Context, e agent.Event) bool {
+				return e.Source == "field" && e.Label == "City" && e.Action != nil && e.Action.Text == text
+			},
+		})
+		return res, time.Since(start), err
+	}
+	for _, mode := range []agent.Mode{agent.Guide, agent.Review} {
+		if mode == agent.Review && windows.GetForegroundWindow() != windows.HWND(handle) {
+			continue
+		}
+		var times []time.Duration
+		for i := range 24 {
+			value := fmt.Sprintf("Kyōto %d", i)
+			res, elapsed, err := run(mode, value)
+			if err != nil {
+				t.Fatalf("%s trial %d: %v", mode, i, err)
+			}
+			if mode == agent.Review {
+				if res.State != "done" || res.Stats.Verified != 1 {
+					t.Fatal(res)
+				}
+				// Verify using the Win32 control directly, independent of UIA.
+				if readTestEdit(handle, 50) != value || readTestEdit(handle, 51) != "initial" {
+					t.Fatal("native assignment mismatch")
+				}
+			} else if res.State != "suggested" || readTestEdit(handle, 50) != "initial" {
+				t.Fatal("Guide altered the form")
+			}
+			times = append(times, elapsed)
+		}
+		slices.Sort(times)
+		t.Logf("%s Windows form n=%d median=%s p95=%s max=%s", mode, len(times), times[11], times[22], times[23])
+	}
+	runtime.KeepAlive(w)
+}
+
+func readTestEdit(parent, id uintptr) string {
+	handle, _, _ := user32.NewProc("GetDlgItem").Call(parent, id)
+	var b [128]uint16
+	user32.NewProc("SendMessageW").Call(handle, 0x000d, uintptr(len(b)), uintptr(unsafe.Pointer(&b[0])))
+	return windows.UTF16ToString(b[:])
+}

@@ -25,6 +25,14 @@ func LocalCommands(task string) ([]Action, error) {
 		if !local || (len(commands) > 0 && strings.HasPrefix(part, "/")) {
 			return nil, errors.New("use simple local commands after “then” or run separate tasks")
 		}
+		for _, prev := range commands {
+			if (prev.Op == "fill") != (cmd.Op == "fill") {
+				return nil, errors.New("run named field edits separately from other commands")
+			}
+			if cmd.Op == "fill" && strings.EqualFold(cmd.Field, prev.Field) {
+				return nil, errors.New("name each field only once")
+			}
+		}
 		commands = append(commands, cmd)
 		if !more {
 			if len(commands) > 1 {

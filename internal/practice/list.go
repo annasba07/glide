@@ -35,6 +35,9 @@ func New() *List {
 	return &List{packed: [len(names)]bool{true, false, false, true, false}}
 }
 
+// Apply commits the entire change under the same lock as Capture.
+func (l *List) Synchronous() bool { return true }
+
 func (l *List) Capture(ctx context.Context, edge int) (*agent.Frame, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

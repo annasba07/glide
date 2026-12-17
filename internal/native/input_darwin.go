@@ -155,14 +155,12 @@ func mouse(p image.Point, kind, button uint32, count int64) objc.ID {
 	return event
 }
 
-func (w *Window) Apply(ctx context.Context, f *agent.Frame, a agent.Action) error {
-	if err := dispatchable(ctx, w, f, a); err != nil {
+// activate verifies the selected window before either native value
+// replacement or ordinary input. The caller owns the platform thread scope.
+func (w *Window) activate(ctx context.Context, f *agent.Frame) error {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := inputReady(); err != nil {
-		return err
-	}
-	defer pool()()
 	if area, err := w.bounds(); err != nil || area != f.Screen {
 		return agent.ErrStale
 	}
@@ -183,6 +181,35 @@ func (w *Window) Apply(ctx context.Context, f *agent.Frame, a agent.Action) erro
 				return err
 			}
 		}
+	}
+	return nil
+}
+
+func (w *Window) activateForEdit(ctx context.Context, f *agent.Frame) error {
+	if err := inputReady(); err != nil {
+		return err
+	}
+	defer pool()()
+	return w.activate(ctx, f)
+}
+
+func (w *Window) verifyEdit(ctx context.Context, area image.Rectangle, pt image.Point) error {
+	if buttonDown(0, 0) || buttonDown(0, 1) || buttonDown(0, 2) {
+		return errBusy
+	}
+	return w.verify(ctx, area, &pt)
+}
+
+func (w *Window) Apply(ctx context.Context, f *agent.Frame, a agent.Action) error {
+	if err := dispatchable(ctx, w, f, a); err != nil {
+		return err
+	}
+	if err := inputReady(); err != nil {
+		return err
+	}
+	defer pool()()
+	if err := w.activate(ctx, f); err != nil {
+		return err
 	}
 	check := func(pt *image.Point) error { return w.verify(ctx, f.Screen, pt) }
 	if !a.Pointer() {

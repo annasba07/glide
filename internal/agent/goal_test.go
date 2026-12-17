@@ -324,7 +324,11 @@ func TestPlannerCompletionIsDistinctFromVerification(t *testing.T) {
 				return goal, nil
 			})
 			res, err := Run(t.Context(), d, p, "Update camera", Options{Mode: Review}, Hooks{Confirm: yes})
-			if err != nil || res.State != "done" || res.PlannerReply != (scenario == "unconfirmed save") || res.Stats.Verified != d.applied {
+			want := "done"
+			if scenario == "unconfirmed save" {
+				want = "unverified"
+			}
+			if err != nil || res.State != want || res.PlannerReply != (scenario == "unconfirmed save") || res.Stats.Verified != d.applied {
 				t.Fatal(res, err)
 			}
 		})

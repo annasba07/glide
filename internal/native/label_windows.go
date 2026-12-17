@@ -32,11 +32,14 @@ type variant struct {
 
 // An empty name is private to the switch enumerator. Direct name lookups
 // cannot request an unfiltered tree.
-func controlCondition(api *wincom.Object, label string) (*wincom.Object, error) {
+func controlCondition(api *wincom.Object, label string, fields bool) (*wincom.Object, error) {
 	const name, hasToggle, ignoreCase = 30005, 30041, 1
 	prop, flags := uintptr(hasToggle), uintptr(0)
 	value := variant{vt: 11, value: 0xffff} // VT_BOOL, VARIANT_TRUE
-	if label != "" {
+	if fields {
+		prop = 30003                         // UIA_ControlTypePropertyId
+		value = variant{vt: 3, value: 50004} // VT_I4, UIA_EditControlTypeId
+	} else if label != "" {
 		buf, err := windows.UTF16PtrFromString(label)
 		if err != nil {
 			return nil, err
@@ -56,14 +59,18 @@ func controlCondition(api *wincom.Object, label string) (*wincom.Object, error) 
 	return cond, nil
 }
 
-// Request all the metadata in one UI Automation query. Cached elements
-// cannot invoke the app or re-read a different state halfway through.
-func controlCache(api *wincom.Object, switches bool) (*wincom.Object, error) {
+// Labels and switches use cached metadata only. A field query needs a
+// live reference for a second, targeted operation after all safety checks.
+func controlCache(api *wincom.Object, switches, fields bool) (*wincom.Object, error) {
 	var cache *wincom.Object
 	if err := api.Call(20, "CreateCacheRequest", uintptr(unsafe.Pointer(&cache))); err != nil {
 		return nil, err
 	}
-	if err := cache.Call(11, "AutomationElementMode", 0); err != nil {
+	var mode uintptr
+	if fields {
+		mode = 1
+	} // AutomationElementMode_Full
+	if err := cache.Call(11, "AutomationElementMode", mode); err != nil {
 		cache.Release()
 		return nil, err
 	}
@@ -71,6 +78,9 @@ func controlCache(api *wincom.Object, switches bool) (*wincom.Object, error) {
 	if switches {
 		props = append(props, 30003, 30005, 30011, 30086) // type, name, ID, ToggleState
 	}
+	if fields {
+		props = append(props, 30002, 30003, 30005, 30011)
+	} // pid, type, name, ID
 	for _, property := range props {
 		if err := cache.Call(3, "AddProperty", property); err != nil {
 			cache.Release()
@@ -160,13 +170,13 @@ func cachedSwitch(el *wincom.Object, rect image.Rectangle, out *[]agent.Switch) 
 
 func (w *Window) switches(ctx context.Context, area image.Rectangle) ([]agent.Switch, error) {
 	var result []agent.Switch
-	_, err := w.inspect(ctx, area, "", &result)
+	_, err := w.inspect(ctx, area, "", &result, nil)
 	return result, err
 }
 func (w *Window) findLabel(ctx context.Context, area image.Rectangle, label string) (image.Rectangle, error) {
-	return w.inspect(ctx, area, label, nil)
+	return w.inspect(ctx, area, label, nil, nil)
 }
-func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string, out *[]agent.Switch) (image.Rectangle, error) {
+func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string, out *[]agent.Switch, fields *fieldQuery) (image.Rectangle, error) {
 	defer physicalPixels()()
 	if b, err := w.bounds(); err != nil || b != area {
 		return image.Rectangle{}, agent.ErrStale
@@ -186,12 +196,12 @@ func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string
 		return image.Rectangle{}, err
 	}
 	defer root.Release()
-	condition, err := controlCondition(api, label)
+	condition, err := controlCondition(api, label, fields != nil)
 	if err != nil {
 		return image.Rectangle{}, err
 	}
 	defer condition.Release()
-	cache, err := controlCache(api, out != nil)
+	cache, err := controlCache(api, out != nil, fields != nil)
 	if err != nil {
 		return image.Rectangle{}, err
 	}
@@ -210,8 +220,11 @@ func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string
 	if err := matches.Call(3, "Length", uintptr(unsafe.Pointer(&count))); err != nil {
 		return image.Rectangle{}, err
 	}
-	if count < 0 || count > 128 || (out == nil && count > 32) {
+	if count < 0 || count > 128 || (out == nil && fields == nil && count > 32) {
 		return image.Rectangle{}, agent.ErrLabelAmbiguous
+	}
+	if fields != nil {
+		defer fields.close()
 	}
 	var found image.Rectangle
 	for i := range count {
@@ -223,6 +236,9 @@ func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string
 			return image.Rectangle{}, err
 		}
 		rect, err := controlRect(el)
+		if err == nil && fields != nil {
+			err = w.matchField(el, rect, area, fields)
+		}
 		if err == nil && out != nil && !rect.Empty() && rect.In(area) {
 			err = cachedSwitch(el, rect, out)
 		}
@@ -230,7 +246,7 @@ func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string
 		if err != nil {
 			return image.Rectangle{}, err
 		}
-		if out != nil || rect.Empty() || !rect.In(area) {
+		if fields != nil || out != nil || rect.Empty() || !rect.In(area) {
 			continue
 		}
 		if !found.Empty() && found != rect {
@@ -240,6 +256,9 @@ func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string
 	}
 	if b, err := w.bounds(); err != nil || b != area {
 		return image.Rectangle{}, agent.ErrStale
+	}
+	if fields != nil {
+		return image.Rectangle{}, fields.finish(ctx, w, area)
 	}
 	if out == nil && found.Empty() {
 		if count > 0 {

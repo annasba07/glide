@@ -279,6 +279,10 @@ func (s *Service) Run(parent context.Context, d Start) (Report, error) {
 			defer unwatch()
 		}
 	}
+	// Automatic practice has no live approvals. Keep each verification and
+	// activity event, but send a single final image instead of encoding,
+	// transferring and decoding snapshots faster than the UI can paint.
+	coalesce := play && !d.UseModel
 	var prev *agent.Frame
 	seq, frameSeq := 0, 0
 	update := func(e agent.Event) Update {
@@ -299,6 +303,9 @@ func (s *Service) Run(parent context.Context, d Start) (Report, error) {
 	hooks := agent.Hooks{
 		Notify: func(e agent.Event) {
 			if e.Stage != "approval" && s.notify != nil {
+				if coalesce {
+					e.Frame = nil
+				}
 				s.notify(update(e))
 			}
 		},
@@ -307,17 +314,9 @@ func (s *Service) Run(parent context.Context, d Start) (Report, error) {
 				if e.Scope {
 					return true
 				}
-				// The practice pointer remains visible long enough to follow.
-				e.Stage = "preview"
-				if s.notify != nil {
-					s.notify(update(e))
-				}
-				select {
-				case <-time.After(320 * time.Millisecond):
-					return true
-				case <-ctx.Done():
-					return false
-				}
+				// Practice has no OS input or approval delay. The acting event
+				// already carries the marker and the action.
+				return ctx.Err() == nil
 			}
 			if s.notify == nil {
 				return false
@@ -326,6 +325,15 @@ func (s *Service) Run(parent context.Context, d Start) (Report, error) {
 		},
 	}
 	state, runErr := agent.Run(ctx, target, planner, d.Task, agent.Options{Mode: d.Mode, Edge: d.Edge, Steps: d.Steps, Replan: true}, hooks)
+	if coalesce && state.Stats.Applied > 0 && s.notify != nil {
+		// A cancelled run may still have applied an earlier practice step.
+		// Publish that state too. Capture is in-memory and never touches an OS window.
+		f, captureErr := s.list.Capture(context.WithoutCancel(ctx), agent.DefaultEdge)
+		if captureErr != nil {
+			return result, captureErr
+		}
+		s.notify(update(agent.Event{Stage: "observed", Frame: f, Stats: state.Stats}))
+	}
 	result = Report{Result: state, Sequence: seq}
 	if err != nil {
 		return result, err

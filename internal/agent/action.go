@@ -29,6 +29,7 @@ type Action struct {
 	Y2     int    `json:"y2,omitempty"`
 	Amount int    `json:"amount,omitempty"`
 	Text   string `json:"text,omitempty"`
+	Field  string `json:"field,omitempty"`
 }
 
 func (a Action) Pointer() bool {
@@ -56,6 +57,10 @@ func (a Action) String() string {
 		return fmt.Sprintf("wait %d", a.Amount)
 	case "key":
 		return "key " + a.Text
+	case "fill":
+		label, _ := json.Marshal(a.Field)
+		text, _ := json.Marshal(a.Text)
+		return fmt.Sprintf("fill %s with %s", label, text)
 	case "set", "adjust":
 		return a.Op + " " + a.Text
 	default:
@@ -82,6 +87,16 @@ func CleanText(s string, limit int) bool {
 var ErrInvalid = errors.New("expected one valid command with in-range coordinates, an allowed key or quoted text")
 
 func (a Action) Validate() error {
+	if a.Op == "fill" {
+		if validLabel(a.Field) && CleanText(a.Text, MaxText) && !strings.ContainsRune(a.Text, '\uFFFD') &&
+			a.X == 0 && a.Y == 0 && a.X2 == 0 && a.Y2 == 0 && a.Amount == 0 {
+			return nil
+		}
+		return ErrInvalid
+	}
+	if a.Field != "" {
+		return ErrInvalid
+	}
 	if a.Pointer() && (a.X < 0 || a.Y < 0 || a.X > Scale || a.Y > Scale) {
 		return ErrInvalid
 	}
@@ -180,6 +195,12 @@ func Instant(task string) (a Action, local bool, err error) {
 		return a, true, err
 	}
 	lower := strings.ToLower(task)
+	// A fill is an explicit, local-only replacement. Never forward an
+	// invalid field command (which may contain private text) to a model.
+	if lower == "fill" || strings.HasPrefix(lower, "fill ") {
+		a, err = parseFill(task[4:])
+		return a, true, err
+	}
 	// Only fully quoted commands opt into local state changes or OCR.
 	// Keep free-form questions and instructions out of this grammar.
 	if verb, tail, ok := strings.Cut(task, " "); ok && strings.HasPrefix(strings.TrimSpace(tail), "\"") {

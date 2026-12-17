@@ -253,6 +253,7 @@ function describe(a, label) {
   if (!a) return "";
   const pos = a.x + ", " + a.y;
   switch (a.op) {
+    case "fill": return "Replace the entire value of " + JSON.stringify(a.field) + " with " + JSON.stringify(a.text);
     case "type": return "Type " + JSON.stringify(a.text);
     case "key": return "Press " + a.text;
     case "scroll": return "Scroll " + (a.amount > 0 ? "down " : "up ") + Math.abs(a.amount) + " at " + pos;
@@ -279,7 +280,7 @@ function review(e) {
   title.textContent = e.scope ? "Review all proposed changes" : changes.length ?
     "Review change " + e.index + " of " + changes.length : e.localSteps > 1 ?
       "Review action " + e.step + " of " + e.localSteps : "Review this action";
-  const source = {ocr:"On-device text recognition", accessibility:"Accessibility", switch:"Switch state"}[e.source];
+  const source = {ocr:"On-device text recognition", accessibility:"Accessibility", switch:"Switch state", field:"Named text field · Glide will check the result"}[e.source];
   $("command").textContent = e.scope ?
     "Each click still needs your approval." + (e.continue ? " The planner will check for further steps." : "") :
     describe(e.action, e.label) + (source ? "\n" + source : "");
@@ -352,6 +353,7 @@ on("update", e => {
   serial = e.sequence;
   awaitUpdate?.();
   clearInterval(countdown);
+  if (current.stopping) return;
   $("timing").textContent = duration(e.stats.elapsedMs);
   $("heading").textContent = "Working";
   switch (e.stage) {
@@ -359,7 +361,7 @@ on("update", e => {
     case "locating": step("Looking for a matching control…", true); break;
     case "replan": marker(); step("Window changed. Previous approval discarded."); break;
     case "checking": step("Checking the proposed changes against your request…", true); break;
-    case "verifying": step("Checking switch states…", true); break;
+    case "verifying": step(e.source === "field" ? "Checking field values…" : "Checking switch states…", true); break;
     case "observed": marker(); step(""); break;
     case "planning": step(isPractice() && !prefs.useModel ? "Checking the list…" : "Waiting for the vision model…", true); break;
     case "approval":
@@ -381,7 +383,6 @@ on("update", e => {
       $("approval").scrollIntoView({block:"nearest"});
       enableApproval(e);
       break;
-    case "preview":
     case "acting":
     case "waiting": marker(e.action); step(describe(e.action, e.label), true); break;
     case "applied": step(describe(e.action, e.label), false); break;
@@ -392,6 +393,7 @@ on("update", e => {
         (e.source === "ocr" ? " Matched by on-device text recognition." :
           e.source === "vision" ? " This is a visual estimate. Verify the marked spot." : "");
       marker(e.action); step(""); break;
+    case "unverified":
     case "ask":
     case "done": marker(); step(""); break;
   }
@@ -400,10 +402,15 @@ on("update", e => {
 async function decide(allow) {
   if (!pending || !current || (allow && $("approve").disabled)) return;
   const challenge = pending;
+  const run = current;
   pending = null;
+  clearInterval(countdown);
+  $("heading").textContent = allow ? "Rechecking" : "Declining";
+  $("timing").textContent = "";
+  step(allow ? "Checking the approved window…" : "Declining this action…", true);
   $("approval").hidden = true;
   try {
-    if (!await call("Decide", current.id, challenge, allow)) report("This action expired. Run the task again.");
+    if (!await call("Decide", run.id, challenge, allow) && current === run) report("This action expired. Run the task again.");
   } catch (e) { report(errorText(e)); }
 }
 // A double-click on the plan must not also approve its first action.
@@ -420,7 +427,8 @@ function finish(result) {
   if (result.state !== "suggested") marker();
   const s = result.stats;
   $("heading").textContent = ({
-    suggested:"Next step", stopped:"Stopped", done:"Complete", ask:"Your turn", error:"Paused"
+    suggested:"Next step", stopped:"Stopped", done:"Verified", ask:"Your turn", error:"Paused",
+    sent:"Input sent", unverified:"Unverified response"
   })[result.state] || "Task";
   step("");
   if (s) {
@@ -432,27 +440,46 @@ function finish(result) {
       ["Window captures", s.captures], ["Identical captures reused", s.reused],
       ["Planner calls", s.requests], ["Actions applied", s.applied],
       ["Verified changes", s.verified], ["Stale previews replanned", s.replans],
-      ["Capture time", s.captureMs + " ms"], ["Planner time", s.planMs + " ms"],
+      ["First proposal", duration(s.readyMs)], ["Waiting for approval", duration(s.approvalMs)],
+      ["Verification reads", duration(s.verifyMs)], ["Capture time", s.captureMs + " ms"], ["Planner time", s.planMs + " ms"],
       ["Input time", s.dispatchMs + " ms"], ["Total including approval", s.elapsedMs + " ms"]
     ]) dl.append(node("dt",name), node("dd",value));
+    const timing = current?.timing;
+    if (timing) {
+      const row = node("dd", "Measuring…");
+      dl.append(node("dt","First UI response¹"), row);
+      timing.feedback.then(ms => { row.textContent = duration(ms); });
+      dl.append(node("dt", "Run to result¹"), node("dd", duration(Math.round(performance.now() - timing.start))));
+    }
   }
   if (result.state === "done" && current?.mode === "ask") $("heading").textContent = "Answer";
-  else if (result.state === "done" && result.plannerReply && (!isPractice() || prefs.useModel)) {
-    $("heading").textContent = "Model response";
-  }
+  else if (result.state === "done" && result.plannerReply) $("heading").textContent = "Response";
   const box = $("summary");
   box.hidden = false;
   box.className = result.state === "error" ? "error" : result.state === "done" ? "" : "info";
   if (result.state === "suggested" && current?.suggestion) box.textContent = current.suggestion;
   else if (result.state === "error") box.textContent = result.message[0].toUpperCase() + result.message.slice(1);
+  else if (result.state === "unverified") box.textContent = "Check the window. Glide could not confirm this response.\n" + result.message;
   else box.textContent = result.message;
   if (prefs.readAloud && ["done","ask"].includes(result.state)) {
     try { speak(result.message); } catch (e) { report(errorText(e)); }
   }
 }
 
+// Two animation callbacks bracket a paint opportunity. This measures
+// responsiveness without ever making work wait for a paint or a timer.
+function beginTiming() {
+  const start = performance.now();
+  const feedback = new Promise(resolve => requestAnimationFrame(() =>
+    requestAnimationFrame(() => resolve(Math.round(performance.now() - start)))));
+  return {start, feedback};
+}
+
 async function run() {
   if (busy || voice || $("run").disabled) return;
+  const timing = beginTiming();
+  const prior = $("heading").textContent;
+  $("heading").textContent = "Checking request…";
   globalThis.speechSynthesis?.cancel();
   const d = {
     id: crypto.getRandomValues(new Uint32Array(4)).join("-"),
@@ -475,11 +502,12 @@ async function run() {
       if (!await confirmRequest(sharing, access, "Start task")) return;
     }
     clearActivity(false);
-    current = d;
+    current = {...d, timing};
     serial = lastImage = 0;
     $("activity").hidden = false;
     $("suggestions").hidden = true;
     $("heading").textContent = "Working";
+    step("Reading the selected window…", true);
     updateControls();
     const result = await call("Run", d);
     // The RPC and ordered event queue use separate transports. Do not drop
@@ -502,6 +530,7 @@ async function run() {
     if (current) finish({state:"error", message:errorText(e)});
     else report(errorText(e));
   } finally {
+    if (!current) $("heading").textContent = prior;
     current = pending = null;
     $("approval").hidden = true;
     busy = false;
@@ -598,7 +627,12 @@ function stop() {
     discardVoice();
     $("heading").textContent = "New task";
   }
-  if (current) {
+  if (current && !current.stopping) {
+    current.stopping = true;
+    clearInterval(countdown);
+    $("heading").textContent = "Stopping…";
+    $("timing").textContent = "";
+    step("Cancelling the task…", true);
     $("approval").hidden = true;
     pending = null;
     call("Stop").catch(e => report(errorText(e)));

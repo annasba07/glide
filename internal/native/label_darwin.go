@@ -20,6 +20,8 @@ var (
 	createApp                                                             func(int32) objc.ID
 	axCopy                                                                func(objc.ID, objc.ID, *objc.ID) int32
 	axCopyMany                                                            func(objc.ID, objc.ID, uint32, *objc.ID) int32
+	axSet                                                                 func(objc.ID, objc.ID, objc.ID) int32
+	axSettable                                                            func(objc.ID, objc.ID, *uint8) int32
 	axValue                                                               func(objc.ID, uint32, unsafe.Pointer) bool
 	axType, axNodeType, cfTextType, cfArrayType, cfBoolType, cfNumberType func() uintptr
 	cfType                                                                func(objc.ID) uintptr
@@ -36,6 +38,7 @@ var loadAX = sync.OnceValue(func() error {
 	return link(lib, map[string]any{
 		"AXIsProcessTrusted": &trusted, "AXUIElementCreateApplication": &createApp,
 		"AXUIElementCopyAttributeValue": &axCopy, "AXUIElementCopyMultipleAttributeValues": &axCopyMany,
+		"AXUIElementSetAttributeValue": &axSet, "AXUIElementIsAttributeSettable": &axSettable,
 		"AXValueGetValue": &axValue, "AXValueGetTypeID": &axType, "AXUIElementGetTypeID": &axNodeType,
 		"CFGetTypeID": &cfType, "CFStringGetTypeID": &cfTextType, "CFArrayGetTypeID": &cfArrayType, "CFBooleanGetTypeID": &cfBoolType, "CFNumberGetTypeID": &cfNumberType,
 	})
@@ -73,7 +76,7 @@ var errAccessibility = agent.ErrAccessibilityUnavailable
 
 func (w *Window) switches(ctx context.Context, area image.Rectangle) ([]agent.Switch, error) {
 	var out []agent.Switch
-	_, err := w.inspect(ctx, area, "", &out)
+	_, err := w.inspect(ctx, area, "", &out, nil)
 	return out, err
 }
 
@@ -122,9 +125,9 @@ func axSwitch(node, info objc.ID, area image.Rectangle, out *[]agent.Switch) err
 }
 
 func (w *Window) findLabel(ctx context.Context, area image.Rectangle, label string) (image.Rectangle, error) {
-	return w.inspect(ctx, area, label, nil)
+	return w.inspect(ctx, area, label, nil, nil)
 }
-func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string, out *[]agent.Switch) (image.Rectangle, error) {
+func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string, out *[]agent.Switch, fields *fieldQuery) (image.Rectangle, error) {
 	if err := loadAX(); err != nil {
 		return image.Rectangle{}, err
 	}
@@ -177,9 +180,13 @@ func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string
 	if root == 0 {
 		return image.Rectangle{}, errAccessibility
 	}
-	// Request metadata in one call per node. Never invoke AX actions.
+	// Request metadata in one call per node. Reading values comes later,
+	// after establishing a safe role for the requested control.
 	keys := axList("AXTitle", "AXDescription", "AXPosition", "AXSize", "AXEnabled", "AXSubrole", "AXVisibleChildren", "AXChildren")
-	if out != nil {
+	if fields != nil {
+		defer fields.close()
+	}
+	if out != nil || fields != nil {
 		keys.Send(sel("addObject:"), axString("AXRole"))
 		keys.Send(sel("addObject:"), axString("AXIdentifier"))
 	}
@@ -200,8 +207,13 @@ func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string
 			return errAccessibility
 		}
 		defer cfRelease(info)
+		if depth > 0 && fields != nil {
+			if err := matchAXField(node, info, area, fields); err != nil {
+				return err
+			}
+		}
 		if nsString(valueAt(info, 5, cfTextType())) == "AXSecureTextField" {
-			if out == nil && (strings.EqualFold(label, nsString(valueAt(info, 0, cfTextType()))) || strings.EqualFold(label, nsString(valueAt(info, 1, cfTextType())))) {
+			if fields == nil && out == nil && (strings.EqualFold(label, nsString(valueAt(info, 0, cfTextType()))) || strings.EqualFold(label, nsString(valueAt(info, 1, cfTextType())))) {
 				blocked = true
 			}
 			return nil
@@ -210,7 +222,7 @@ func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string
 			if err := axSwitch(node, info, area, out); err != nil {
 				return err
 			}
-		} else if depth > 0 && (strings.EqualFold(label, nsString(valueAt(info, 0, cfTextType()))) || strings.EqualFold(label, nsString(valueAt(info, 1, cfTextType())))) {
+		} else if fields == nil && depth > 0 && (strings.EqualFold(label, nsString(valueAt(info, 0, cfTextType()))) || strings.EqualFold(label, nsString(valueAt(info, 1, cfTextType())))) {
 			r := axBounds(info, 2)
 			enabled := valueAt(info, 4, cfBoolType())
 			if !r.Empty() && r.In(area) && (enabled == 0 || objc.Send[bool](enabled, sel("boolValue"))) {
@@ -249,6 +261,9 @@ func (w *Window) inspect(ctx context.Context, area image.Rectangle, label string
 	}
 	if b, err := w.bounds(); err != nil || b != area {
 		return image.Rectangle{}, agent.ErrStale
+	}
+	if fields != nil {
+		return image.Rectangle{}, fields.finish(ctx, w, area)
 	}
 	if out == nil && found.Empty() {
 		if blocked {

@@ -86,6 +86,9 @@ func Windows(ctx context.Context) ([]Window, error) {
 		return nil, err
 	}
 	list := []Window{}
+	var pin runtime.Pinner
+	pin.Pin(&list)
+	defer pin.Unpin()
 	if err := windows.EnumWindows(enumCallback, unsafe.Pointer(&list)); err != nil {
 		return nil, err
 	}

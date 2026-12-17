@@ -245,7 +245,9 @@ func execute(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 	}
 	res, err := agent.Run(ctx, target, planner, *task, agent.Options{Mode: agent.Mode(*mode), Steps: *steps, Edge: *edge, Replan: true}, hooks)
 	if res.Message != "" && res.State != "suggested" {
-		if res.PlannerReply && *modelName != "" {
+		if res.State == "unverified" {
+			fmt.Fprint(out, "Unverified response · ")
+		} else if res.PlannerReply && *modelName != "" {
 			fmt.Fprint(out, "Model response · ")
 		}
 		fmt.Fprintln(out, res.Message)
@@ -254,7 +256,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 	if list, ok := target.(*practice.List); ok && s.Applied > 0 {
 		fmt.Fprintln(out, list.Summary())
 	}
-	fmt.Fprintf(out, "%d ms · %d captures (%d reused) · %d actions · %d planner calls (%d ms) · %d verified switches · %d replans\n", s.ElapsedMS, s.Captures, s.Reused, s.Applied, s.Requests, s.PlanMS, s.Verified, s.Replans)
+	fmt.Fprintf(out, "%d ms · %d ms to first proposal · %d captures (%d reused) · %d actions · %d planner calls (%d ms) · %d verified switches · %d replans\n", s.ElapsedMS, s.ReadyMS, s.Captures, s.Reused, s.Applied, s.Requests, s.PlanMS, s.Verified, s.Replans)
 	return err
 }
 

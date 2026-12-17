@@ -18,18 +18,26 @@ const (
 )
 
 var (
-	ErrStale      = errors.New("the window changed after capture. Check it and run again")
-	ErrRejected   = errors.New("action declined")
-	ErrNoProgress = errors.New("same action on an unchanged window. Stopped to avoid repeating it")
-	ErrCycle      = errors.New("this could repeat an action or reverse a switch change. Check the result before continuing")
-	ErrLimit      = errors.New("step limit reached. Check the window before continuing")
-	ErrNoPlanner  = errors.New("choose a vision model, or try a local command like “scroll down”")
+	ErrSymbolLabel = errors.New("a symbol-only label needs an exact accessibility match")
+	ErrStale       = errors.New("the window changed after capture. Check it and run again")
+	ErrRejected    = errors.New("action declined")
+	ErrNoProgress  = errors.New("same action on an unchanged window. Stopped to avoid repeating it")
+	ErrCycle       = errors.New("this could repeat an action or reverse a switch change. Check the result before continuing")
+	ErrLimit       = errors.New("step limit reached. Check the window before continuing")
+	ErrNoPlanner   = errors.New("choose a vision model, or try a local command like “scroll down”")
 )
 
 type Target interface {
 	Capture(context.Context, int) (*Frame, error)
 	// Apply verifies the target's identity, geometry and focus again at dispatch.
 	Apply(context.Context, *Frame, Action) error
+}
+
+// SynchronousTarget commits changes during Apply. All targets still get a
+// fresh capture after each action, even when no settling time is needed.
+type SynchronousTarget interface {
+	Target
+	Synchronous() bool
 }
 
 type Request struct {
@@ -106,6 +114,9 @@ type Stats struct {
 	CaptureMS  int64 `json:"captureMs"`
 	PlanMS     int64 `json:"planMs"`
 	DispatchMS int64 `json:"dispatchMs"`
+	ReadyMS    int64 `json:"readyMs"`
+	ApprovalMS int64 `json:"approvalMs"`
+	VerifyMS   int64 `json:"verifyMs"`
 	ElapsedMS  int64 `json:"elapsedMs"`
 }
 
@@ -174,16 +185,23 @@ type run struct {
 	guard                               progressGuard
 	text                                textCache
 	plan                                *switchPlan
+	fields                              *fieldPlan
 	step                                int
 	label, source                       string
 	unchanged, replanned                bool
 	completed                           *switchPlan
+	ready                               bool
+	approvalTime, verifyTime            time.Duration
 	captureTime, dispatchTime, planTime time.Duration
 }
 
 func (r *run) local() bool { return len(r.commands) > 0 }
 func (r *run) emit(stage string, a *Action, scope bool) Event {
 	r.stats.ElapsedMS = time.Since(r.start).Milliseconds()
+	if !r.ready && (scope || a != nil) {
+		r.ready = true
+		r.stats.ReadyMS = r.stats.ElapsedMS
+	}
 	ev := Event{Stage: stage, Step: r.step, LocalSteps: len(r.commands), Frame: r.frame, Stats: *r.stats,
 		Label: r.label, Source: r.source, Scope: scope}
 	if a != nil {
@@ -206,6 +224,11 @@ func (r *run) confirm(a *Action, scope bool) error {
 	if err := r.ctx.Err(); err != nil {
 		return err
 	}
+	start := time.Now()
+	defer func() {
+		r.approvalTime += time.Since(start)
+		r.stats.ApprovalMS = r.approvalTime.Milliseconds()
+	}()
 	if r.hooks.Confirm == nil || !r.hooks.Confirm(r.ctx, ev) {
 		if err := r.ctx.Err(); err != nil {
 			return err
@@ -366,8 +389,8 @@ func (r *run) next() (Action, error) {
 func (r *run) checkLabel(a Action) error {
 	t := time.Now()
 	defer r.planningTime(t)
-	if r.plan != nil {
-		return r.plan.check(r.ctx, r.target, r.frame, false)
+	if p := r.effect(); p != nil {
+		return p.check(r.ctx, r.target, r.frame, false)
 	}
 	if r.completed != nil {
 		if err := r.completed.check(r.ctx, r.target, r.frame, false); err != nil {
@@ -437,7 +460,11 @@ func (r *run) dispatch(a Action) (bool, error) {
 		return false, err
 	}
 	t := time.Now()
-	err = r.target.Apply(r.ctx, r.frame, a)
+	if r.fields != nil {
+		err = r.target.(FieldTarget).ReplaceField(r.ctx, r.frame, r.fields.expect[r.fields.index], a.Text)
+	} else {
+		err = r.target.Apply(r.ctx, r.frame, a)
+	}
 	r.dispatchTime += time.Since(t)
 	r.stats.DispatchMS = r.dispatchTime.Milliseconds()
 	if err != nil {
@@ -454,28 +481,6 @@ func (r *run) dispatch(a Action) (bool, error) {
 	r.stats.Applied++
 	r.notify("applied", &a)
 	return false, nil
-}
-
-func (r *run) observe(a Action, last bool) error {
-	before, prev := r.frame, r.frame
-	for i, ms := range [...]int{60, 75, 115, 175} {
-		if a.Op != "wait" {
-			if err := pause(r.ctx, time.Duration(ms)*time.Millisecond); err != nil {
-				return err
-			}
-		}
-		f, err := r.capture(prev)
-		if err != nil {
-			return err
-		}
-		r.frame = f
-		if last || a.Op == "wait" || (i > 0 && f == prev && !f.Equal(before)) {
-			break
-		}
-		prev = f
-	}
-	r.unchanged = r.frame.Equal(before)
-	return r.ctx.Err()
 }
 
 func Run(ctx context.Context, target Target, planner Planner, task string, opts Options, hooks Hooks) (res Result, err error) {
@@ -506,6 +511,10 @@ func Run(ctx context.Context, target Target, planner Planner, task string, opts 
 	if err != nil {
 		return res, err
 	}
+	if r.local() && commands[0].Op == "fill" {
+		err = r.runFields(&res)
+		return res, err
+	}
 	for ; r.step <= opts.Steps; r.step++ {
 		if err := ctx.Err(); err != nil {
 			return res, err
@@ -521,8 +530,13 @@ func Run(ctx context.Context, target Target, planner Planner, task string, opts 
 			return res, err
 		}
 		if a.Op == "done" || a.Op == "ask" {
-			r.notify(a.Op, &a)
 			res.State, res.Message, res.PlannerReply = a.Op, a.Text, r.plannerReply
+			// An answer is useful, but a planner cannot attest to its own
+			// effects, even after a verified subtask or zero inputs.
+			if a.Op == "done" && r.plannerReply && (opts.Mode == Review || opts.Mode == Assist) {
+				res.State = "unverified"
+			}
+			r.notify(res.State, &a)
 			return res, nil
 		}
 		if opts.Mode == Ask {
@@ -551,13 +565,6 @@ func Run(ctx context.Context, target Target, planner Planner, task string, opts 
 			return res, err
 		}
 		if r.plan != nil {
-			r.notify("verifying", &a)
-			t := time.Now()
-			e := r.plan.check(ctx, target, r.frame, true)
-			r.planningTime(t)
-			if e != nil {
-				return res, e
-			}
 			res.Stats.Verified++
 			idx := r.plan.indices[r.plan.cursor-1]
 			r.verified = append(r.verified, r.plan.expect[idx])
@@ -577,9 +584,9 @@ func Run(ctx context.Context, target Target, planner Planner, task string, opts 
 		}
 		if final {
 			r.notify("observed", nil)
-			res.State, res.Message = "done", "Local command completed."
+			res.State, res.Message = "sent", "Input sent. Check the result in the selected window."
 			if r.step > 1 {
-				res.Message = fmt.Sprintf("%d local commands completed.", r.step)
+				res.Message = fmt.Sprintf("%d inputs sent. Check the result in the selected window.", r.step)
 			}
 			return res, nil
 		}

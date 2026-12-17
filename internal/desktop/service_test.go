@@ -125,7 +125,7 @@ func TestLocalSequenceAvoidsConfiguredProvider(t *testing.T) {
 		t.Fatal(route, err)
 	}
 	r, err := s.Run(t.Context(), d)
-	if err != nil || prompts != 2 || r.State != "done" || r.Stats.Requests != 0 || r.Stats.Applied != 2 {
+	if err != nil || prompts != 2 || r.State != "sent" || r.Stats.Requests != 0 || r.Stats.Applied != 2 {
 		t.Fatal(r, err, prompts)
 	}
 }
@@ -197,7 +197,7 @@ func TestPracticeAutoCannotEscape(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	s := New(func(e Update) {
-		if e.Stage == "preview" {
+		if e.Stage == "acting" {
 			cancel()
 		}
 	}, nil)

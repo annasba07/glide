@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"strings"
+	"unicode"
 )
 
 // TextLine is an on-device OCR result in the immutable frame's pixel space.
@@ -31,6 +32,11 @@ func (c *textCache) locate(ctx context.Context, t Target, f *Frame, label string
 	}
 	if !allowOCR || !errors.Is(err, ErrLabelMissing) {
 		return Action{}, "", err
+	}
+	// A lone dash can be a window decoration (including Minimize). Only
+	// an exact accessibility match is sufficient for symbol-only labels.
+	if strings.IndexFunc(label, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }) < 0 {
+		return Action{}, "", ErrSymbolLabel
 	}
 	reader, ok := t.(TextReader)
 	if !ok {
